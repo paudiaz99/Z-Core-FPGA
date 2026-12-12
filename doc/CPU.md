@@ -1,41 +1,36 @@
-# CPU architecture
+# CPU
 
-The shipped core implements RV32IMA, Zicsr and Zifencei, with Machine and User
-modes and no MMU. It has a five-stage pipeline, forwarding, load/store hazard
-tracking, dynamic branch prediction, iterative division, instruction/data
-caches and an eight-entry write buffer. Linux runs its kernel in M-mode and
-bFLT processes in U-mode. This configuration does not provide address-space
-isolation through an MMU.
+The board runs RV32IMAC with Zicsr and Zifencei. There is no MMU. Linux uses Machine mode for the kernel and User mode for programs.
 
-The FPGA configuration has a 4096-entry direct-mapped instruction cache
-(16 KiB) and a two-way, 4096-entry-per-way data cache (32 KiB), with four-byte
-lines. SDRAM is cacheable; peripheral MMIO bypasses caches. Physical memory
-attributes are defined in `rtl/z_core_pma_map.vh`.
+Both caches are 32 KiB and two-way, with 16-byte lines. A miss fills the line with one burst. Dirty lines sit in an 8-entry write buffer and drain as bursts. A normal load or store miss does not stop the pipeline. It joins a four-entry miss buffer. Several loads to the same line share one entry. A scoreboard holds instructions that still need a register from a load that has not finished. Set `MSHR_EN` to 0 to block on every miss instead.
 
-## Linux-relevant behavior
+How the caches, write buffer and miss buffer work is described in the core repository, in `doc/CACHE.md`.
 
-- LR/SC and AMO instructions implement the A extension, with alignment traps,
-  reservation invalidation and ordered memory updates.
-- MRET restores M/U privilege from MPP; traps save the previous privilege.
-  User ECALL reports cause 8; Machine ECALL reports cause 11.
-- CSR accesses check privilege, implemented addresses and read-only writes.
-  `mcounteren` controls User-mode access to read-only counter aliases.
-- WFI is legal in M-mode and acts as a NOP; User-mode WFI traps.
-- FENCE orders older memory work. FENCE.I drains the pipeline/write buffer,
-  cleans dirty data-cache lines, invalidates the instruction cache and resumes
-  at the following instruction. This is required by relocated/self-modifying
-  executable loading.
-- A stalled mispredicted branch permits older write-buffer entries to drain.
-  Blocking the drain while its prediction flush was asserted caused a proven
-  pipeline deadlock during Linux boot.
+## What is specific to this board
 
-## CSRs and counters
+The SDRAM path turns line bursts into the burst engine. That engine is shared with LCD DMA. Single transfers still use the AXI4-Lite clock crossing. The adapter keeps up to two line reads in flight. A write collects its four data beats and then crosses clocks. Write responses come back in order.
 
-Machine trap CSRs include mstatus, misa, mie, mtvec, mscratch, mepc, mcause,
-mtval and mip. Machine identity reports the actual hardware IDs; vendor ID 0
-is unassigned. Linux supplies the friendly Z-Core vendor/model strings.
+A demand instruction fetch goes out before a data line fill. A prefetch goes last. A write-buffer drain can start the next burst before the previous write response arrives. An uncached store waits for its own response. Reads and writes do not overlap, so a read sees the writes that were issued before it.
 
-Twelve fixed 64-bit counters are available on RV32 as paired low/high CSRs:
+`FENCE.I` waits until the miss buffer and the write buffer are empty. It then writes dirty data lines back and invalidates the instruction cache.
+
+## Compressed instructions and returns
+
+The fetch buffer accepts mixed 16-bit and 32-bit instructions, including a 32-bit instruction that crosses a word. The decompressor expands compressed instructions before decode. `mepc` keeps bit 1, because instructions may start on a halfword. `misa` reports C and U.
+
+The branch predictor has a 16-entry return stack. A call through `x1` or `x5` pushes the return address. A return pops it. The stack changes only when the jump leaves the execute stage. A wrong prediction is still corrected there.
+
+## Linux
+
+- `LR`, `SC` and the AMO instructions are implemented.
+- `MRET` restores Machine or User mode. A User `ECALL` reports cause 8. A Machine `ECALL` reports cause 11.
+- `WFI` is a no-op in Machine mode. In User mode it traps.
+- `FENCE` waits for older memory operations. `FENCE.I` is what the kernel uses after it loads new code.
+- A stalled branch still lets older write-buffer entries drain. Holding that drain used to deadlock Linux at boot.
+
+## Counters
+
+There are 31 fixed 64-bit counters. On RV32 each one is a low CSR and a high CSR. Machine counters start at `0xb00`. The high halves start at `0xb80`. User-mode read-only aliases start at `0xc00` and `0xc80`.
 
 | Index | Event |
 |---|---|
@@ -51,26 +46,10 @@ Twelve fixed 64-bit counters are available on RV32 as paired low/high CSRs:
 | 10 | Memory fetches |
 | 11 | Uncached accesses |
 | 12 | Data-cache misses |
+| 13–31 | Memory system. Names are in the core `doc/CACHE.md` |
 
-Machine counters are at `0xb00 + index`, with high halves at `0xb80 + index`.
-Read-only User aliases are at `0xc00 + index` and `0xc80 + index`. Linux enables
-indices 0 and 2–12 using `mcounteren=0x1ffd`. Counter snapshots read high/low/high
-to handle rollover. Hardware counters run continuously: there is no overflow
-interrupt or sampling support. Linux perf accounts deltas
-for task/system counting.
+An instruction-cache hit or miss is counted when the instruction retires. Their sum is the retired-instruction count. A data-cache miss is counted once per load or store that misses, including a miss filled from the write buffer.
 
-`make test-rtl` exercises ordinary execution, cache/write-buffer ordering,
-traps, privilege/CSR restrictions, atomic operations, FENCE.I and the stalled
-branch regression. The actual Image can also be run with `make sim-linux`.
+`perf stat -u` uses a second copy of counters 0 and 2–12 that counts only User mode. Counters 13–31 have no User copy, so `-u` is refused for them. There is no overflow interrupt, so `perf record` is not available.
 
-The independent User-mode bank is read-only at Machine CSRs `0xfc0 + index`
-and `0xfe0 + index` for low/high halves. It qualifies cycles and execution
-events by User privilege, memory events by their MEM-stage privilege and
-retired instructions by their WB-stage privilege. The PMU selects this bank
-for `exclude_kernel`, exposed as `perf stat -u`. Total counters are unchanged.
-Data-cache misses count one cached demand lookup failure per MEM request,
-including forwarded misses and cold stores; stalls do not multiply counts.
-Instruction-cache hits and misses partition retired instructions, including
-FENCE.I. A hit was consumed from the instruction cache and a miss was consumed
-from a refill, so their sum equals the retired-instruction count. The User-mode
-bank attributes both with the same privilege as retired instructions.
+`make test-rtl` runs the RTL suites. `make sim-linux` boots the Linux image in simulation.

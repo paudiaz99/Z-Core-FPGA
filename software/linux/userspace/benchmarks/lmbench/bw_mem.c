@@ -16,6 +16,19 @@ char	*id = "$Id$";
 
 #define TYPE    int
 
+/*
+ * rd - 4 byte read, 32 byte stride
+ * wr - 4 byte write, 32 byte stride
+ * rdwr - 4 byte read followed by 4 byte write to same place, 32 byte stride
+ * cp - 4 byte read then 4 byte write to different place, 32 byte stride
+ * fwr - write every 4 byte word
+ * frd - read every 4 byte word
+ * fcp - copy every 4 byte word
+ *
+ * All tests do 512 byte chunks in a loop.
+ *
+ * XXX - do a 64bit version of this.
+ */
 void	rd(iter_t iterations, void *cookie);
 void	wr(iter_t iterations, void *cookie);
 void	rdwr(iter_t iterations, void *cookie);
@@ -74,6 +87,7 @@ main(int ac, char **av)
 		}
 	}
 
+	/* should have two, possibly three [indicates align] arguments left */
 	state.aligned = state.need_buf2 = 0;
 	if (optind + 3 == ac) {
 		state.aligned = 1;
@@ -82,7 +96,7 @@ main(int ac, char **av)
 	}
 
 	nbytes = state.nbytes = bytes(av[optind]);
-	if (state.nbytes < 512) {
+	if (state.nbytes < 512) { /* this is the number of bytes in the loop */
 		lmbench_usage(ac, av, usage);
 	}
 
@@ -158,6 +172,8 @@ init_loop(iter_t iterations, void *cookie)
 			exit(1);
 		}
 
+		/* default is to have stuff unaligned wrt each other */
+		/* XXX - this is not well tested or thought out */
 		if (state->aligned) {
 			char	*tmp = (char *)state->buf2;
 
@@ -420,6 +436,10 @@ loop_bcopy(iter_t iterations, void *cookie)
 	}
 }
 
+/*
+ * Almost like bandwidth() in lib_timing.c, but we need to adjust
+ * bandwidth based upon loop overhead.
+ */
 void adjusted_bandwidth(uint64 time, uint64 bytes, uint64 iter, double overhd)
 {
 #define MB	(1000. * 1000.)

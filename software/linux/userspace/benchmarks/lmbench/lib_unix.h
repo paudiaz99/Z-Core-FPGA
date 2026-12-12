@@ -1,3 +1,4 @@
+/* lib_unix.c */
 #ifndef	_LIB_UNIX_H_
 #define	_LIB_UNIX_H_
 int unix_server(char *path);

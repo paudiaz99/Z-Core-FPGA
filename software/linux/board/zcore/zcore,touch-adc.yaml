@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/touchscreen/zcore,touch-adc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+title: Z-Core shared LCD pin touchscreen with MAX 10 onboard ADC
+
+maintainers:
+  - Pau Díaz Cuesta <pau.diazcuesta@bsc.es>
+
+description: |
+  One-shot resistive touch acquisition at GPIO-page offsets 0x800..0x81f.
+  The FPGA drains the LCD/DMA, drives the shared electrodes, requests ADC1
+  channels 1 and 2, then restores display ownership. There is no interrupt.
+  Analog input loading must be isolated before enabling this device.
+
+allOf:
+  - $ref: touchscreen.yaml#
+
+properties:
+  compatible:
+    const: zcore,touch-adc
+  reg:
+    maxItems: 1
+  zcore,rail-code:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Measured ADC code for the panel drive-high voltage through the analog front end.
+    minimum: 1
+    maximum: 4095
+    default: 2703
+  zcore,contact-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum Z1 above ground and Z2 below rail-code for a contact; less than half rail-code.
+    minimum: 1
+    maximum: 2047
+    default: 32
+  touchscreen-min-x: true
+  touchscreen-min-y: true
+  touchscreen-size-x: true
+  touchscreen-size-y: true
+  touchscreen-fuzz-x: true
+  touchscreen-fuzz-y: true
+  touchscreen-inverted-x: true
+  touchscreen-inverted-y: true
+  touchscreen-swapped-x-y: true
+
+required:
+  - compatible
+  - reg
+
+unevaluatedProperties: false

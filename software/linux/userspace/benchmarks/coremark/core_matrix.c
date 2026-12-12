@@ -17,10 +17,22 @@ Original Author: Shay Gal-on
 */
 
 #include "coremark.h"
+/*
+Topic: Description
+	Matrix manipulation benchmark
+	
+	This very simple algorithm forms the basis of many more complex algorithms. 
+	
+	The tight inner loop is the focus of many optimizations (compiler as well as hardware based) 
+	and is thus relevant for embedded processing. 
+	
+	The total available data space will be divided to 3 parts:
+	NxN Matrix A - initialized with small values (upper 3/4 of the bits all zero).
+	NxN Matrix B - initialized with medium values (upper half of the bits all zero).
+	NxN Matrix C - used for the result.
 
-
-
-
+	The actual values for A and B must be derived based on input that is not available at compile time.
+*/
 ee_s16 matrix_test(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B, MATDAT val);
 ee_s16 matrix_sum(ee_u32 N, MATRES *C, MATDAT clipval);
 void matrix_mul_const(ee_u32 N, MATRES *C, MATDAT *A, MATDAT val);
@@ -60,7 +72,12 @@ void printmatC(MATRES *C, ee_u32 N, char *name) {
 	}
 }
 #endif
+/* Function: core_bench_matrix
+	Benchmark function
 
+	Iterate <matrix_test> N times, 
+	changing the matrix values slightly by a constant amount each time.
+*/
 ee_u16 core_bench_matrix(mat_params *p, ee_s16 seed, ee_u16 crc) {
 	ee_u32 N=p->N;
 	MATRES *C=p->C;
@@ -73,16 +90,35 @@ ee_u16 core_bench_matrix(mat_params *p, ee_s16 seed, ee_u16 crc) {
 	return crc;
 }
 
+/* Function: matrix_test
+	Perform matrix manipulation.
 
+	Parameters:
+	N - Dimensions of the matrix.
+	C - memory for result matrix.
+	A - input matrix
+	B - operator matrix (not changed during operations)
 
+	Returns:
+	A CRC value that captures all results calculated in the function.
+	In particular, crc of the value calculated on the result matrix 
+	after each step by <matrix_sum>.
 
+	Operation:
+	
+	1 - Add a constant value to all elements of a matrix.
+	2 - Multiply a matrix by a constant.
+	3 - Multiply a matrix by a vector.
+	4 - Multiply a matrix by a matrix.
+	5 - Add a constant value to all elements of a matrix.
 
-
+	After the last step, matrix A is back to original contents.
+*/
 ee_s16 matrix_test(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B, MATDAT val) {
 	ee_u16 crc=0;
 	MATDAT clipval=matrix_big(val);
 
-	matrix_add_const(N,A,val);
+	matrix_add_const(N,A,val); /* make sure data changes  */
 #if CORE_DEBUG
 	printmat(A,N,"matrix_add_const");
 #endif
@@ -107,13 +143,25 @@ ee_s16 matrix_test(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B, MATDAT val) {
 	printmatC(C,N,"matrix_mul_matrix_bitextract");
 #endif
 	
-	matrix_add_const(N,A,-val);
+	matrix_add_const(N,A,-val); /* return matrix to initial value */
 	return crc;
 }
 
+/* Function : matrix_init
+	Initialize the memory block for matrix benchmarking.
 
+	Parameters:
+	blksize - Size of memory to be initialized.
+	memblk - Pointer to memory block.
+	seed - Actual values chosen depend on the seed parameter.
+	p - pointers to <mat_params> containing initialized matrixes.
 
-
+	Returns:
+	Matrix dimensions.
+	
+	Note:
+	The seed parameter MUST be supplied from a source that cannot be determined at compile time
+*/
 ee_u32 core_init_matrix(ee_u32 blksize, void *memblk, ee_s32 seed, mat_params *p) {
 	ee_u32 N=0;
 	MATDAT *A;
@@ -155,9 +203,16 @@ ee_u32 core_init_matrix(ee_u32 blksize, void *memblk, ee_s32 seed, mat_params *p
 	return N;
 }
 
+/* Function: matrix_sum
+	Calculate a function that depends on the values of elements in the matrix.
 
-
-
+	For each element, accumulate into a temporary variable.
+	
+	As long as this value is under the parameter clipval, 
+	add 1 to the result if the element is bigger then the previous.
+	
+	Otherwise, reset the accumulator and add 10 to the result.
+*/
 ee_s16 matrix_sum(ee_u32 N, MATRES *C, MATDAT clipval) {
 	MATRES tmp=0,prev=0,cur=0;
 	ee_s16 ret=0;
@@ -178,6 +233,10 @@ ee_s16 matrix_sum(ee_u32 N, MATRES *C, MATDAT clipval) {
 	return ret;
 }
 
+/* Function: matrix_mul_const
+	Multiply a matrix by a constant.
+	This could be used as a scaler for instance.
+*/
 void matrix_mul_const(ee_u32 N, MATRES *C, MATDAT *A, MATDAT val) {
 	ee_u32 i,j;
 	for (i=0; i<N; i++) {
@@ -187,6 +246,9 @@ void matrix_mul_const(ee_u32 N, MATRES *C, MATDAT *A, MATDAT val) {
 	}
 }
 
+/* Function: matrix_add_const
+	Add a constant value to all elements of a matrix.
+*/
 void matrix_add_const(ee_u32 N, MATDAT *A, MATDAT val) {
 	ee_u32 i,j;
 	for (i=0; i<N; i++) {
@@ -196,6 +258,10 @@ void matrix_add_const(ee_u32 N, MATDAT *A, MATDAT val) {
 	}
 }
 
+/* Function: matrix_mul_vect
+	Multiply a matrix by a vector.
+	This is common in many simple filters (e.g. fir where a vector of coefficients is applied to the matrix.)
+*/
 void matrix_mul_vect(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B) {
 	ee_u32 i,j;
 	for (i=0; i<N; i++) {
@@ -206,6 +272,10 @@ void matrix_mul_vect(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B) {
 	}
 }
 
+/* Function: matrix_mul_matrix
+	Multiply a matrix by a matrix.
+	Basic code is used in many algorithms, mostly with minor changes such as scaling.
+*/
 void matrix_mul_matrix(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B) {
 	ee_u32 i,j,k;
 	for (i=0; i<N; i++) {
@@ -219,6 +289,10 @@ void matrix_mul_matrix(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B) {
 	}
 }
 
+/* Function: matrix_mul_matrix_bitextract
+	Multiply a matrix by a matrix, and extract some bits from the result.
+	Basic code is used in many algorithms, mostly with minor changes such as scaling.
+*/
 void matrix_mul_matrix_bitextract(ee_u32 N, MATRES *C, MATDAT *A, MATDAT *B) {
 	ee_u32 i,j,k;
 	for (i=0; i<N; i++) {

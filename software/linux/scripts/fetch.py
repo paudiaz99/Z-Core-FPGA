@@ -10,12 +10,14 @@ SOURCES = (
      "4a516e5ed748537a73cb42ec47fbbeb6df8b1298e8892c29c0e91de79095b297"),
     ("buildroot-2025.02.1", "https://buildroot.org/downloads/buildroot-2025.02.1.tar.xz",
      "a3216907e7ce1bbd38413e20b0861641b160ecc40dd7b598febb7f12984b3206"),
+    ("SDL2-2.30.12", "https://www.libsdl.org/release/SDL2-2.30.12.tar.gz",
+     "ac356ea55e8b9dd0b2d1fa27da40ef7e238267ccf9324704850d5d47375b48ea"),
 )
 def main():
     dest = ROOT / "sources"
     dest.mkdir(exist_ok=True)
     for name, url, digest in SOURCES:
-        archive = dest / (name + ".tar.xz")
+        archive = dest / url.rsplit('/', 1)[1]
         if not archive.exists():
             temp = archive.with_suffix(".part")
             print("Downloading", url, flush=True)

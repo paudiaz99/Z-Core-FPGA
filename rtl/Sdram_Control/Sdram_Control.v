@@ -355,8 +355,10 @@ always@(posedge CLK or negedge RESET_N)
 begin
 	if(!RESET_N)
 	begin
-		rWR_ADDR		<=	WR_ADDR;
-		rRD_ADDR		<=	RD_ADDR;
+		// Address inputs are synchronous data, never asynchronous reset values.
+		// Every bridge transaction supplies WR_LOAD/RD_LOAD before use.
+		rWR_ADDR		<=	0;
+		rRD_ADDR		<=	0;
 	end
 	else
 	begin

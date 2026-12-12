@@ -22,105 +22,61 @@ SOFTWARE.
 
 */
 
-// **************************************************
-//              Z-Core CSR Register File
-//       RISC-V Privileged Architecture v1.12
-//              Machine and User Modes (M/U)
-// **************************************************
-//
-// Implements the Zicsr extension CSR read/write logic.
-// The control unit performs the read-modify-write
-// operation and drives csr_write_data with the final
-// value to write.
-//
-// Trap entry/exit (mepc, mcause, mstatus updates on
-// trap) is handled by the control unit via dedicated
-// trap_enter / mret ports.
-//
-
 module z_core_csr_file #(
     parameter DATA_WIDTH = 32
 ) (
     input  wire clk,
     input  wire rstn,
 
-    // ============================================
-    // CSR Read/Write Interface (from pipeline EX stage)
-    // ============================================
-    input  wire [11:0]          csr_addr,        // CSR address (inst[31:20])
-    input  wire [DATA_WIDTH-1:0] csr_write_data,  // Data to write (after RMW in control unit)
-    input  wire                 csr_wen,          // Write enable
-    output reg  [DATA_WIDTH-1:0] csr_read_data,   // Combinational read output
+    input  wire [11:0]          csr_addr,
+    input  wire [DATA_WIDTH-1:0] csr_write_data,
+    input  wire                 csr_wen,
+    output reg  [DATA_WIDTH-1:0] csr_read_data,
 
-    // ============================================
-    // Trap Interface (from control unit)
-    // ============================================
-    input  wire                 trap_enter,       // Trap entry pulse
-    input  wire [DATA_WIDTH-1:0] trap_mepc,       // PC to save on trap entry
-    input  wire [DATA_WIDTH-1:0] trap_mcause,     // Cause code on trap entry
-    input  wire [DATA_WIDTH-1:0] trap_mtval,      // Trap value (faulting addr/insn)
+    input  wire                 trap_enter,
+    input  wire [DATA_WIDTH-1:0] trap_mepc,
+    input  wire [DATA_WIDTH-1:0] trap_mcause,
+    input  wire [DATA_WIDTH-1:0] trap_mtval,
 
-    input  wire                 mret_exec,        // MRET execution pulse
+    input  wire                 mret_exec,
 
-    // ============================================
-    // Interrupt Pending Inputs (directly wired)
-    // ============================================
-    input  wire                 meip,             // Machine External Interrupt Pending
-    input  wire                 mtip,             // Machine Timer Interrupt Pending
-    input  wire                 msip,             // Machine Software Interrupt Pending
+    input  wire                 meip,
+    input  wire                 mtip,
+    input  wire                 msip,
 
-    // ============================================
-    // Instruction Retired Pulse (from pipeline WB)
-    // ============================================
     input  wire                 instret_user_pulse,
     input  wire                 data_access_user,
-    input  wire                 instret_pulse,    // Pulse when instruction retires
+    input  wire                 instret_pulse,
 
-    // ============================================
-    //           Cache Hit/Miss Counters
-    // ============================================
-    input  wire                 inst_cache_hit_pulse,    // Retired instruction consumed from the I-cache
-    input  wire                 inst_cache_miss_pulse,   // Retired instruction consumed from a refill
-    input  wire                 inst_cache_user,         // Privilege of that retired instruction
+    input  wire                 inst_cache_hit_pulse,
+    input  wire                 inst_cache_miss_pulse,
+    input  wire                 inst_cache_user,
     input  wire                 data_cache_miss_pulse,
-    input  wire                 data_cache_hit_pulse,    // Pulse when cache hit
+    input  wire                 data_cache_hit_pulse,
 
-    // ============================================
-    //           Memory Access Counters
-    // ============================================
-    input  wire                 mem_read_pulse,   // Pulse when memory read
-    input  wire                 mem_write_pulse,  // Pulse when memory write
-    input  wire                 mem_inst_fetch_pulse,  // Pulse when memory instruction fetch
-    input  wire                 mem_uncached_pulse,    // Pulse when the access bypassed the D-cache (PMA non-cacheable)
+    input  wire                 mem_read_pulse,
+    input  wire                 mem_write_pulse,
+    input  wire                 mem_inst_fetch_pulse,
+    input  wire                 mem_uncached_pulse,
 
-    // ============================================
-    //           Branch Misprediction Counters
-    // ============================================
-    input  wire                 branch_misprediction_pulse,  // Pulse when branch misprediction
+    input  wire                 branch_misprediction_pulse,
 
-    // ============================================
-    //           Pipeline Flush Counters
-    // ============================================
-    input  wire                 pipeline_flush_pulse,  // Pulse when pipeline flush
+    input  wire                 pipeline_flush_pulse,
 
-    // ============================================
-    // CSR Outputs (directly used by control unit)
-    // ============================================
+    input  wire [5+3*18-1:0]    perf_mem_inc,
+
     output wire                 perf_user_mode,
-    output wire                 mstatus_mie,      // Global interrupt enable (mstatus.MIE)
-    output wire [DATA_WIDTH-1:0] mtvec_out,       // Trap vector base address
-    output wire [DATA_WIDTH-1:0] mepc_out,        // Exception PC
-    output wire                 irq_pending,       // Any enabled interrupt is pending
-    output wire                 mie_meie_out,      // Machine External Interrupt Enable
-    output wire                 mie_mtie_out,      // Machine Timer Interrupt Enable
-    output wire                 mie_msie_out,      // Machine Software Interrupt Enable
-    output wire                 privilege_m,      // 1=M, 0=U
+    output wire                 mstatus_mie,
+    output wire [DATA_WIDTH-1:0] mtvec_out,
+    output wire [DATA_WIDTH-1:0] mepc_out,
+    output wire                 irq_pending,
+    output wire                 mie_meie_out,
+    output wire                 mie_mtie_out,
+    output wire                 mie_msie_out,
+    output wire                 privilege_m,
     output wire                 csr_access_illegal
 );
 
-    // =========================================================================
-    //  CSR Address Map (RISC-V Privileged Spec v1.12, Table 2.2 - 2.6)
-    // =========================================================================
     localparam ADDR_MSTATUS    = 12'h300;
     localparam ADDR_MISA       = 12'h301;
     localparam ADDR_MIE        = 12'h304;
@@ -131,13 +87,11 @@ module z_core_csr_file #(
     localparam ADDR_MTVAL      = 12'h343;
     localparam ADDR_MIP        = 12'h344;
 
-    // Machine Information Registers (Read-Only)
     localparam ADDR_MVENDORID  = 12'hF11;
     localparam ADDR_MARCHID    = 12'hF12;
     localparam ADDR_MIMPID     = 12'hF13;
     localparam ADDR_MHARTID    = 12'hF14;
 
-    // Machine Counter/Timer (MRW)
     localparam ADDR_MCYCLE     = 12'hB00;
     localparam ADDR_MCYCLEH    = 12'hB80;
     localparam ADDR_MINSTRET   = 12'hB02;
@@ -163,7 +117,6 @@ module z_core_csr_file #(
     localparam ADDR_MHPMCOUNTER11H = 12'hB8B;
     localparam ADDR_MHPMCOUNTER12H = 12'hB8C;
 
-    // User-visible counter aliases (Read-Only)
     localparam ADDR_CYCLE      = 12'hC00;
     localparam ADDR_CYCLEH     = 12'hC80;
     localparam ADDR_INSTRET    = 12'hC02;
@@ -189,22 +142,10 @@ module z_core_csr_file #(
     localparam ADDR_HPMCOUNTER11H = 12'hC8B;
     localparam ADDR_HPMCOUNTER12H = 12'hC8C;
 
-
-    // =========================================================================
-    //  CSR Registers
-    // =========================================================================
-
-    // --- mstatus (Machine Status) ---
-    // RV32 mstatus layout (Privileged Spec v1.12 §3.1.6):
-    //   Bit  3: MIE  (Machine Interrupt Enable)
-    //   Bit  7: MPIE (Machine Previous Interrupt Enable)
-    //   Bits 12:11: MPP (Machine Previous Privilege) - M (11) or U (00)
-    //
-    // All other implemented status fields are zero.
-    reg        mstatus_mie_r;   // Bit 3
-    reg        mstatus_mpie_r;  // Bit 7
+    reg        mstatus_mie_r;
+    reg        mstatus_mpie_r;
     reg        privilege_m_r;
-    reg        mstatus_mpp_r;   // Only M (11) and U (00) are supported
+    reg        mstatus_mpp_r;
     reg [31:0] mcounteren_r;
     reg        csr_known;
     assign privilege_m = privilege_m_r;
@@ -213,90 +154,67 @@ module z_core_csr_file #(
         (!privilege_m_r && (csr_addr[9:8] != 2'b00 ||
          (user_counter && !mcounteren_r[csr_addr[4:0]])));
 
-    // Compose full mstatus read value
     wire [DATA_WIDTH-1:0] mstatus_val = {
-        19'b0,                  // Bits 31:13 = 0
-        {2{mstatus_mpp_r}},      // Bits 12:11 = MPP
-        3'b0,                   // Bits 10:8 = 0
-        mstatus_mpie_r,         // Bit 7 = MPIE
-        3'b0,                   // Bits 6:4 = 0
-        mstatus_mie_r,          // Bit 3 = MIE
-        3'b0                    // Bits 2:0 = 0
+        19'b0,
+        {2{mstatus_mpp_r}},
+        3'b0,
+        mstatus_mpie_r,
+        3'b0,
+        mstatus_mie_r,
+        3'b0
     };
 
-    // --- misa (Machine ISA) ---
-    // RV32IMA + Zicsr: MXL=1 (32-bit), Extensions: A(bit 0) + I(bit 8) + M(bit 12) + U(bit 20)
     wire [DATA_WIDTH-1:0] misa_val = {
-        2'b01,                  // MXL = 1 (XLEN=32)
-        4'b0,                   // Bits 29:26 = 0
-        26'b00_0001_0000_0001_0001_0000_0001  // A(bit 0) + I(bit 8) + M(bit 12) + U(bit 20)
+        2'b01,
+        4'b0,
+        26'b00_0001_0000_0001_0001_0000_0101
     };
 
-    // --- mie (Machine Interrupt Enable) ---
-    // Bit 3:  MSIE (Machine Software Interrupt Enable)
-    // Bit 7:  MTIE (Machine Timer Interrupt Enable)
-    // Bit 11: MEIE (Machine External Interrupt Enable)
     reg mie_msie;
     reg mie_mtie;
     reg mie_meie;
 
     wire [DATA_WIDTH-1:0] mie_val = {
-        20'b0,                  // Bits 31:12 = 0
-        mie_meie,               // Bit 11 = MEIE
-        3'b0,                   // Bits 10:8 = 0
-        mie_mtie,               // Bit 7 = MTIE
-        3'b0,                   // Bits 6:4 = 0
-        mie_msie,               // Bit 3 = MSIE
-        3'b0                    // Bits 2:0 = 0
-    };
-
-    // --- mip (Machine Interrupt Pending) ---
-    // These are directly wired from external sources (read-only in this implementation)
-    // Bit 3:  MSIP
-    // Bit 7:  MTIP
-    // Bit 11: MEIP
-    wire [DATA_WIDTH-1:0] mip_val = {
         20'b0,
-        meip,                   // Bit 11 = MEIP
+        mie_meie,
         3'b0,
-        mtip,                   // Bit 7 = MTIP
+        mie_mtie,
         3'b0,
-        msip,                   // Bit 3 = MSIP
+        mie_msie,
         3'b0
     };
 
-    // --- mtvec (Machine Trap-Vector Base-Address) ---
-    // Bits [31:2]: BASE (4-byte aligned trap handler address)
-    // Bits [1:0]:  MODE (0 = Direct, 1 = Vectored)
+    wire [DATA_WIDTH-1:0] mip_val = {
+        20'b0,
+        meip,
+        3'b0,
+        mtip,
+        3'b0,
+        msip,
+        3'b0
+    };
+
     reg [DATA_WIDTH-1:0] mtvec_r;
 
-    // --- mscratch (Machine Scratch Register) ---
     reg [DATA_WIDTH-1:0] mscratch_r;
 
-    // --- mepc (Machine Exception Program Counter) ---
-    // Always 4-byte aligned for non-C extension: bit 1:0 are 0
     reg [DATA_WIDTH-1:0] mepc_r;
 
-    // --- mcause (Machine Cause Register) ---
-    // Bit 31: Interrupt (1) or Exception (0)
-    // Bits 30:0: Exception/Interrupt code
     reg [DATA_WIDTH-1:0] mcause_r;
 
-    // --- mtval (Machine Trap Value) ---
     reg [DATA_WIDTH-1:0] mtval_r;
 
-    // --- Performance Counters (Write Any, Read Legal (WARL) Registers) ---
     reg [63:0] mcycle_r;
     reg [63:0] minstret_r;
-    reg [63:0] mhpmcounter3_r; // I-Cache Hits
-    reg [63:0] mhpmcounter4_r; // D-Cache Hits
-    reg [63:0] mhpmcounter5_r; // Load Requests
-    reg [63:0] mhpmcounter6_r; // Store Requests
-    reg [63:0] mhpmcounter7_r; // Branch Mispredictions
-    reg [63:0] mhpmcounter8_r; // Pipeline Flushes
-    reg [63:0] mhpmcounter9_r; // I-Cache Misses 
-    reg [63:0] mhpmcounter10_r; // Memory Instruction Fetches
-    reg [63:0] mhpmcounter11_r; // Uncached Data Accesses (subset of counters 5 and 6)
+    reg [63:0] mhpmcounter3_r;
+    reg [63:0] mhpmcounter4_r;
+    reg [63:0] mhpmcounter5_r;
+    reg [63:0] mhpmcounter6_r;
+    reg [63:0] mhpmcounter7_r;
+    reg [63:0] mhpmcounter8_r;
+    reg [63:0] mhpmcounter9_r;
+    reg [63:0] mhpmcounter10_r;
+    reg [63:0] mhpmcounter11_r;
     reg [63:0] mhpmcounter12_r;
     wire counter_user_mode = !privilege_m_r;
     assign perf_user_mode = counter_user_mode;
@@ -312,11 +230,22 @@ module z_core_csr_file #(
     reg [63:0] uhpmcounter10_r;
     reg [63:0] uhpmcounter11_r;
     reg [63:0] uhpmcounter12_r;
-
-
-    // =========================================================================
-    //  Output Assignments
-    // =========================================================================
+    reg [63:0] mem_ctr [13:31];
+    wire        mem_ctr_sel = (csr_addr[11:8] == 4'hB || csr_addr[11:8] == 4'hC) &&
+                              csr_addr[6:5] == 2'b00 && csr_addr[4:0] >= 5'd13;
+    wire [63:0] mem_ctr_val = mem_ctr[csr_addr[4:0]];
+    wire [31:0] mem_ctr_rd  = csr_addr[7] ? mem_ctr_val[63:32] : mem_ctr_val[31:0];
+    integer     mem_i;
+    always @(posedge clk) begin
+        if (~rstn) begin
+            for (mem_i = 13; mem_i < 32; mem_i = mem_i + 1)
+                mem_ctr[mem_i] <= 64'h0;
+        end else begin
+            mem_ctr[13] <= mem_ctr[13] + perf_mem_inc[4:0];
+            for (mem_i = 14; mem_i < 32; mem_i = mem_i + 1)
+                mem_ctr[mem_i] <= mem_ctr[mem_i] + perf_mem_inc[5+3*(mem_i-14) +: 3];
+        end
+    end
 
     assign mstatus_mie = mstatus_mie_r;
     assign mtvec_out   = mtvec_r;
@@ -325,16 +254,11 @@ module z_core_csr_file #(
     assign mie_mtie_out = mie_mtie;
     assign mie_msie_out = mie_msie;
 
-    // Interrupt pending: any enabled interrupt that is pending, gated by global MIE
     assign irq_pending = (mstatus_mie_r | !privilege_m_r) & (
-        (mie_meie & meip) |   // External interrupt
-        (mie_mtie & mtip) |   // Timer interrupt
-        (mie_msie & msip)     // Software interrupt
+        (mie_meie & meip) |
+        (mie_mtie & mtip) |
+        (mie_msie & msip)
     );
-
-    // =========================================================================
-    //  Combinational Read Logic
-    // =========================================================================
 
     always @(*) begin
         csr_known = 1'b1;
@@ -350,13 +274,11 @@ module z_core_csr_file #(
             ADDR_MTVAL:     csr_read_data = mtval_r;
             ADDR_MIP:       csr_read_data = mip_val;
 
-            // Read-Only Machine Information
             ADDR_MVENDORID: csr_read_data = 32'h0;
             ADDR_MARCHID:   csr_read_data = 32'h0;
             ADDR_MIMPID:    csr_read_data = 32'h0;
             ADDR_MHARTID:   csr_read_data = 32'h0;
 
-            // Performance Counters
             ADDR_MCYCLE,
             ADDR_CYCLE:     csr_read_data = mcycle_r[31:0];
             ADDR_MCYCLEH,
@@ -430,17 +352,12 @@ module z_core_csr_file #(
             12'hfeb: csr_read_data = uhpmcounter11_r[63:32];
             12'hfcc: csr_read_data = uhpmcounter12_r[31:0];
             12'hfec: csr_read_data = uhpmcounter12_r[63:32];
-            default: begin csr_read_data = 32'h0; csr_known = 1'b0; end
+            default: begin csr_read_data = mem_ctr_sel ? mem_ctr_rd : 32'h0; csr_known = mem_ctr_sel; end
         endcase
     end
 
-    // =========================================================================
-    //  Sequential Write Logic
-    // =========================================================================
-
     always @(posedge clk) begin
         if (~rstn) begin
-            // Reset values per RISC-V Privileged Spec
             mstatus_mie_r  <= 1'b0;
             mstatus_mpie_r <= 1'b0;
             privilege_m_r <= 1'b1;
@@ -481,7 +398,6 @@ module z_core_csr_file #(
 
         end else begin
 
-            // --- Always-running counters ---
             mcycle_r <= mcycle_r + 1;
             if (instret_pulse)
                 minstret_r <= minstret_r + 1;
@@ -531,28 +447,16 @@ module z_core_csr_file #(
             if ((data_cache_miss_pulse && data_access_user))
                 uhpmcounter12_r <= uhpmcounter12_r + 1;
 
-            // --- Trap Entry (highest priority over CSR writes) ---
-            // Per Privileged Spec §3.1.6.1:
-            //   mepc    <- trap_mepc (PC of interrupted/excepting instruction)
-            //   mcause  <- trap_mcause
-            //   MPIE    <- MIE
-            //   MIE     <- 0 (disable interrupts)
-            //   MPP     <- previous privilege; current privilege <- M
             if (trap_enter) begin
                 mstatus_mpp_r <= privilege_m_r;
                 privilege_m_r <= 1'b1;
-                mepc_r         <= trap_mepc & 32'hFFFFFFFC; // Enforce alignment
+                mepc_r         <= trap_mepc & 32'hFFFFFFFE;
                 mcause_r       <= trap_mcause;
                 mtval_r        <= trap_mtval;
                 mstatus_mpie_r <= mstatus_mie_r;
                 mstatus_mie_r  <= 1'b0;
             end
 
-            // --- MRET Execution ---
-            // Per Privileged Spec §3.1.6.1:
-            //   MIE  <- MPIE
-            //   MPIE <- 1
-            //   privilege <- MPP; MPP <- U
             else if (mret_exec) begin
                 privilege_m_r <= mstatus_mpp_r;
                 mstatus_mpp_r <= 1'b0;
@@ -560,10 +464,9 @@ module z_core_csr_file #(
                 mstatus_mpie_r <= 1'b1;
             end
 
-            // --- Normal CSR Write (from CSRRW/CSRRS/CSRRC) ---
             else if (csr_wen) begin
                 case (csr_addr)
-                    12'h306: mcounteren_r <= csr_write_data & 32'h00001ffd;
+                    12'h306: mcounteren_r <= csr_write_data & 32'hfffffffd;
                     ADDR_MSTATUS: begin
                         mstatus_mie_r  <= csr_write_data[3];
                         mstatus_mpie_r <= csr_write_data[7];
@@ -581,7 +484,7 @@ module z_core_csr_file #(
                         mscratch_r <= csr_write_data;
                     end
                     ADDR_MEPC: begin
-                        mepc_r <= csr_write_data & 32'hFFFFFFFC; // Enforce alignment
+                        mepc_r <= csr_write_data & 32'hFFFFFFFE;
                     end
                     ADDR_MCAUSE: begin
                         mcause_r <= csr_write_data;
@@ -589,9 +492,6 @@ module z_core_csr_file #(
                     ADDR_MTVAL: begin
                         mtval_r <= csr_write_data;
                     end
-                    // ADDR_MIP: mip bits are read-only (externally driven)
-                    // ADDR_MISA: read-only
-                    // ADDR_MVENDORID, etc: read-only
 
                     ADDR_MCYCLE: begin
                         mcycle_r[31:0] <= csr_write_data;
@@ -665,7 +565,6 @@ module z_core_csr_file #(
                     ADDR_MHPMCOUNTER12H: begin
                         mhpmcounter12_r[63:32] <= csr_write_data;
                     end
-                    // default: ignore writes to unknown/read-only CSRs
                 endcase
             end
         end

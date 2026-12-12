@@ -1,6 +1,4 @@
-/* SPDX-License-Identifier: MIT
- * Copyright (c) 2025–2026 Pau Díaz Cuesta
- */
+/* Generated: 256-entry Q16.16 sine table (sin(2*pi*i/256) * 65536). */
 #ifndef WB3D_SINTAB_H
 #define WB3D_SINTAB_H
 
@@ -39,4 +37,4 @@ static const int32_t sintab[256] = {
      -12785,  -11204,   -9616,   -8022,   -6424,   -4821,   -3216,   -1608,
 };
 
-#endif
+#endif /* WB3D_SINTAB_H */

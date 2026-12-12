@@ -1,0 +1,7 @@
+#!/bin/sh
+# SuDokuL on the full 320x240 touch LCD: tap cells and numbers, or use the keys.
+# Settings and the saved puzzle live in $HOME/.local/share/.sudokul.
+export HOME="${HOME:-/root}"
+[ "$HOME" = / ] && export HOME=/root
+mkdir -p "$HOME"
+exec /usr/bin/sudokul-bin "$@"

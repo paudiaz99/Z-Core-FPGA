@@ -24,9 +24,9 @@
 #include "bench.h"
 static char *id = "%@%";
 
-int	optopt;
-int     optind;
-char   *optarg;
+int	optopt;		/* option that is in error, if we return an error */
+int     optind;		/* next arg in argv we process */
+char   *optarg;		/* argument to an option */
 static int n;
 
 int
@@ -57,6 +57,9 @@ getopt(int ac, char **av, char *opts)
 		return ('?');
 	}
 
+	/* OK, we found a legit option, let's see what to do with it.
+	 * If it isn't one that takes an option, just advance and return.
+	 */
 	if (t[1] != ':' && t[1] != '|' && t[1] != ';') {
 		if (!av[optind][n+1]) {
 			optind++;
@@ -68,6 +71,7 @@ getopt(int ac, char **av, char *opts)
 		return (*t);
 	}
 
+	/* got one with an option, see if it is cozied up to the flag */
 	if (av[optind][n+1]) {
 		if (av[optind][n+1]) {
 			optarg = &av[optind][n+1];
@@ -80,6 +84,7 @@ getopt(int ac, char **av, char *opts)
 		return (*t);
 	} 
 	
+	/* If it was not there, and it is optional, OK */
 	if (t[1] == '|') {
 		optarg = 0;
 		optind++;
@@ -88,6 +93,7 @@ getopt(int ac, char **av, char *opts)
 		return (*t);
 	}
 
+	/* was it supposed to be there? */
 	if (t[1] == ';') {
 		optarg = 0;
 		optind++;
@@ -96,6 +102,7 @@ getopt(int ac, char **av, char *opts)
 		return ('?');
 	}
 
+	/* Nope, there had better be another word. */
 	if ((optind + 1 == ac) || (av[optind+1][0] == '-')) {
 		optopt = av[optind][n];
 		debug((stderr, "\twanted another word\n"));
@@ -110,6 +117,7 @@ getopt(int ac, char **av, char *opts)
 
 #ifdef	TEST
 
+/* XXX a.out -y file */
 main(int ac, char **av)
 {
 	extern	char *optarg;

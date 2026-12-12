@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Pokémon Yellow, statically recompiled (gb-recompiled) for Z-Core.
+# LCD: 160x144 centred; touch D-pad on the left, A/B on the right,
+# Select/Start below.  Keys: arrows/WASD, Z/C = A, X = B, Enter = Start,
+# Tab or \ = Select, Ctrl-C quits.  Options: --frameskip N, --profile.
+# Saves (POKEMON YELLOW.sav) live in /root and are lost on reset.
+set -e
+# Keep the complete power-of-two no-MMU mapping reserved (see pokeemerald).
+if [ -w /proc/sys/vm/nr_trim_pages ]; then
+    echo 0 > /proc/sys/vm/nr_trim_pages
+fi
+export GB_SAVE_DIR="${GB_SAVE_DIR:-/root}"
+mkdir -p "$GB_SAVE_DIR"
+cd "$GB_SAVE_DIR"
+exec /usr/bin/pokeyellow-bin "$@"

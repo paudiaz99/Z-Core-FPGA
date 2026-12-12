@@ -22,25 +22,27 @@ SOFTWARE.
 
 */
 
-module z_core_alu (
+module z_core_alu #(
+    parameter MUL_EXTERNAL = 0
+) (
     input [31:0] alu_in1,
     input [31:0] alu_in2,
     input [4:0] alu_inst_type,
+    input [63:0] mul_ext_result,
     output [31:0] alu_out,
     output reg alu_branch
 );
 
-// Instructions
-localparam INST_ADD = 5'd0;  // Used For Multiple Instructions
+localparam INST_ADD = 5'd0;
 localparam INST_SUB = 5'd1;
-localparam INST_SLL = 5'd2;  // Both SLL and SLLI
-localparam INST_SLT = 5'd3;  // Both SLT and SLTI
-localparam INST_SLTU = 5'd4; // Both SLTU and SLTIU
-localparam INST_XOR = 5'd5;  // Both XOR and XORI
-localparam INST_SRL = 5'd6;  // Both SRL and SRLI
-localparam INST_SRA = 5'd7;  // Both SRA and SRAI
-localparam INST_OR = 5'd8;   // Both OR and ORI
-localparam INST_AND = 5'd9;  // Both AND and ANDI
+localparam INST_SLL = 5'd2;
+localparam INST_SLT = 5'd3;
+localparam INST_SLTU = 5'd4;
+localparam INST_XOR = 5'd5;
+localparam INST_SRL = 5'd6;
+localparam INST_SRA = 5'd7;
+localparam INST_OR = 5'd8;
+localparam INST_AND = 5'd9;
 localparam INST_BEQ = 5'd10;
 localparam INST_BNE = 5'd11;
 localparam INST_BLT = 5'd12;
@@ -52,34 +54,25 @@ localparam INST_MULH = 5'd17;
 localparam INST_MULHSU = 5'd18;
 localparam INST_MULHU = 5'd19;
 
-// ##################################################
-//       MULTIPLIER UNIT (uses z_core_mult_unit)
-// ##################################################
-
 wire [63:0] multiplier_result;
 
-// Signedness control for RISC-V M extension:
-// MUL:    don't care (lower 32 bits same for all)
-// MULH:   signed × signed (both signed)
-// MULHSU: signed × unsigned (op1 signed, op2 unsigned)
-// MULHU:  unsigned × unsigned (both unsigned)
 wire mul_op1_signed = (alu_inst_type == INST_MULH) || (alu_inst_type == INST_MULHSU);
 wire mul_op2_signed = (alu_inst_type == INST_MULH);
 
-z_core_mult_unit mult_unit (
-    .op1(alu_in1),
-    .op2(alu_in2),
-    .op1_signed(mul_op1_signed),
-    .op2_signed(mul_op2_signed),
-    .result(multiplier_result)
-);
+generate
+    if (MUL_EXTERNAL) begin : g_mul_ext
+        assign multiplier_result = mul_ext_result;
+    end else begin : g_mul_int
+        z_core_mult_unit mult_unit (
+            .op1(alu_in1),
+            .op2(alu_in2),
+            .op1_signed(mul_op1_signed),
+            .op2_signed(mul_op2_signed),
+            .result(multiplier_result)
+        );
+    end
+endgenerate
 
-
-// ##################################################
-//       ALU Result - Continuous Assignment Mux
-// ##################################################
-
-// Internal wires for each operation result
 wire [31:0] add_result  = alu_in1 + alu_in2;
 wire [31:0] sub_result  = alu_in1 - alu_in2;
 wire [31:0] sll_result  = alu_in1 << alu_in2[4:0];
@@ -93,7 +86,6 @@ wire [31:0] and_result  = alu_in1 & alu_in2;
 wire [31:0] mul_result  = multiplier_result[31:0];
 wire [31:0] mulh_result = multiplier_result[63:32];
 
-// Output mux using continuous assignment
 assign alu_out = (alu_inst_type == INST_ADD)    ? add_result  :
                  (alu_inst_type == INST_SUB)    ? sub_result  :
                  (alu_inst_type == INST_SLL)    ? sll_result  :
@@ -110,12 +102,8 @@ assign alu_out = (alu_inst_type == INST_ADD)    ? add_result  :
                  (alu_inst_type == INST_MULHU)  ? mulh_result :
                  32'd0;
 
-// ##################################################
-//       Branch Logic - Procedural Block
-// ##################################################
-
 always @(*) begin
-    case (alu_inst_type) 
+    case (alu_inst_type)
         INST_BEQ:  alu_branch = (alu_in1 == alu_in2);
         INST_BNE:  alu_branch = (alu_in1 != alu_in2);
         INST_BLT:  alu_branch = ($signed(alu_in1) < $signed(alu_in2));

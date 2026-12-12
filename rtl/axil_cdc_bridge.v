@@ -1,30 +1,11 @@
-//=============================================================================
-// AXI4-Lite Clock Domain Crossing Bridge
-//=============================================================================
-// Handshake-based CDC for single-outstanding AXI-Lite transactions.
-//
-// Slave side (s_*) runs on clk_s (CPU, 50 MHz).
-// Master side (m_*) runs on clk_m (SDRAM, 100 MHz).
-//
-// Protocol:
-//   1. Slave side latches request, toggles req_toggle.
-//   2. Master side detects toggle edge, drives AXI-Lite master, latches
-//      response, toggles ack_toggle.
-//   3. Slave side detects ack edge, completes response.
-//
-// Only one outstanding transaction at a time (AXI-Lite is inherently
-// single-outstanding per channel).
-//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025–2026 Pau Díaz Cuesta
-//=============================================================================
 
 module axil_cdc_bridge #(
     parameter ADDR_WIDTH = 26,
     parameter DATA_WIDTH = 32,
     parameter STRB_WIDTH = DATA_WIDTH / 8
 )(
-    // ---- Slave side (CPU clock domain) ----
     input  wire                     clk_s,
     input  wire                     rst_s_n,
 
@@ -47,7 +28,6 @@ module axil_cdc_bridge #(
     output reg                      s_axil_rvalid,
     input  wire                     s_axil_rready,
 
-    // ---- Master side (SDRAM clock domain) ----
     input  wire                     clk_m,
     input  wire                     rst_m_n,
 
@@ -71,25 +51,17 @@ module axil_cdc_bridge #(
     output reg                      m_axil_rready
 );
 
-    // ================================================================
-    //  WRITE CHANNEL CDC
-    // ================================================================
-
-    // --- Request payload (latched in slave domain) ---
     reg [ADDR_WIDTH-1:0]    wr_req_addr;
     reg [DATA_WIDTH-1:0]    wr_req_data;
     reg [STRB_WIDTH-1:0]    wr_req_strb;
 
-    // --- Response payload (latched in master domain) ---
     reg [1:0]               wr_resp_bresp;
 
-    // --- Toggle handshake ---
-    reg  wr_req_toggle_s;    // slave domain
-    wire wr_req_toggle_m;    // synchronized into master domain
-    reg  wr_ack_toggle_m;    // master domain
-    wire wr_ack_toggle_s;    // synchronized into slave domain
+    reg  wr_req_toggle_s;
+    wire wr_req_toggle_m;
+    reg  wr_ack_toggle_m;
+    wire wr_ack_toggle_s;
 
-    // 2-FF synchronizers
     reg [1:0] wr_req_sync_m;
     always @(posedge clk_m or negedge rst_m_n)
         if (!rst_m_n) wr_req_sync_m <= 2'b0;
@@ -102,7 +74,6 @@ module axil_cdc_bridge #(
         else          wr_ack_sync_s <= {wr_ack_sync_s[0], wr_ack_toggle_m};
     assign wr_ack_toggle_s = wr_ack_sync_s[1];
 
-    // --- Slave-side write FSM ---
     localparam WS_IDLE    = 2'd0;
     localparam WS_WAIT    = 2'd1;
     localparam WS_RESP    = 2'd2;
@@ -139,7 +110,6 @@ module axil_cdc_bridge #(
                 end
 
                 WS_WAIT: begin
-                    // Wait for ack toggle to match req toggle
                     if (wr_ack_toggle_s == wr_req_toggle_s) begin
                         s_axil_bvalid <= 1;
                         s_axil_bresp  <= wr_resp_bresp;
@@ -157,7 +127,6 @@ module axil_cdc_bridge #(
         end
     end
 
-    // --- Master-side write FSM ---
     localparam WM_IDLE     = 3'd0;
     localparam WM_ADDR     = 3'd1;
     localparam WM_DATA     = 3'd2;
@@ -184,7 +153,6 @@ module axil_cdc_bridge #(
                 WM_IDLE: begin
                     m_axil_bready <= 0;
                     if (wr_req_toggle_m != wm_last_toggle) begin
-                        // New write request arrived
                         m_axil_awaddr  <= wr_req_addr;
                         m_axil_wdata   <= wr_req_data;
                         m_axil_wstrb   <= wr_req_strb;
@@ -219,18 +187,11 @@ module axil_cdc_bridge #(
         end
     end
 
-    // ================================================================
-    //  READ CHANNEL CDC
-    // ================================================================
-
-    // --- Request payload ---
     reg [ADDR_WIDTH-1:0] rd_req_addr;
 
-    // --- Response payload ---
     reg [DATA_WIDTH-1:0] rd_resp_data;
     reg [1:0]            rd_resp_rresp;
 
-    // --- Toggle handshake ---
     reg  rd_req_toggle_s;
     wire rd_req_toggle_m;
     reg  rd_ack_toggle_m;
@@ -248,7 +209,6 @@ module axil_cdc_bridge #(
         else          rd_ack_sync_s <= {rd_ack_sync_s[0], rd_ack_toggle_m};
     assign rd_ack_toggle_s = rd_ack_sync_s[1];
 
-    // --- Slave-side read FSM ---
     localparam RS_IDLE = 2'd0;
     localparam RS_WAIT = 2'd1;
     localparam RS_RESP = 2'd2;
@@ -297,7 +257,6 @@ module axil_cdc_bridge #(
         end
     end
 
-    // --- Master-side read FSM ---
     localparam RM_IDLE  = 2'd0;
     localparam RM_ADDR  = 2'd1;
     localparam RM_DATA  = 2'd2;

@@ -1,0 +1,92 @@
+From: Z-Core Linux port
+Subject: [PATCH] recompiler: --dispatch-blocks routes resumes at internal block starts
+
+A block interrupted by gb_tick() (ctx->stopped) resumes at the next
+block address.  gb_dispatch only had cases for function entries, so
+resumes fell back to the interpreter until the next interrupt.  Route
+every internal block start to its function; each function already
+enters at any of its blocks through switch (ctx->pc).
+
+Upstream-Status: Inappropriate [Z-Core port]
+---
+diff --git a/recompiler/include/recompiler/codegen/emitter.h b/recompiler/include/recompiler/codegen/emitter.h
+index 0bdc673..b334829 100644
+--- a/recompiler/include/recompiler/codegen/emitter.h
++++ b/recompiler/include/recompiler/codegen/emitter.h
+@@ -35,6 +35,7 @@ struct GeneratorOptions {
+     
+     // Bank handling
+     bool generate_bank_dispatch = true;  // Generate runtime bank dispatch
++    bool dispatch_blocks = false;        // Z-Core: dispatch internal block starts too
+ };
+ 
+ /**
+diff --git a/recompiler/src/codegen/c_emitter.cpp b/recompiler/src/codegen/c_emitter.cpp
+index 3578d65..d230dc4 100644
+--- a/recompiler/src/codegen/c_emitter.cpp
++++ b/recompiler/src/codegen/c_emitter.cpp
+@@ -1660,6 +1660,27 @@ GeneratedOutput generate_output(const ir::Program& program_in,
+         // This reduces dispatch table size by ~70%
+         addr_to_funcs[func.entry_address].push_back({func.bank, func.name, true});
+     }
++
++    // Z-Core: also route internal block starts to their function.  A block
++    // interrupted by gb_tick() (ctx->stopped) resumes at the next block's
++    // address; without a dispatch case that resume fell back to the
++    // interpreter, which then ran until the next interrupt.  Each function's
++    // own switch (ctx->pc) already enters at any of its blocks.  Only blocks
++    // in the function's own bank region are routed, and entries win
++    // collisions (DispatchEntry sorts is_entry first).
++    if (options.dispatch_blocks) {
++        for (const auto& [name, func] : program.functions) {
++            if (inlineable_functions.count(func.name)) continue;
++            for (uint32_t block_id : func.block_ids) {
++                auto it = program.blocks.find(block_id);
++                if (it == program.blocks.end()) continue;
++                uint16_t start = it->second.start_address;
++                if (start == func.entry_address || start >= 0x8000) continue;
++                if ((start < 0x4000) != (func.bank == 0)) continue;
++                addr_to_funcs[start].push_back({func.bank, func.name, false});
++            }
++        }
++    }
+     
+     for (auto& [addr, funcs] : addr_to_funcs) {
+         if (dispatch_case_index == 0) {
+diff --git a/recompiler/src/main.cpp b/recompiler/src/main.cpp
+index 28c6486..18dc02c 100644
+--- a/recompiler/src/main.cpp
++++ b/recompiler/src/main.cpp
+@@ -48,6 +48,7 @@ void print_usage(const char* program) {
+     std::cout << "  --bank <n>            Only process bank n\n";
+     std::cout << "  --add-entry-point b:a Add manual entry point (e.g. 1:4000)\n";
+     std::cout << "  --no-scan             Disable aggressive code scanning (enabled by default)\n";
++    std::cout << "  --dispatch-blocks     Dispatch resumes at internal block starts (no interpreter fallback)\n";
+     std::cout << "  --use-trace <file>    Use runtime trace to find entry points\n";
+     std::cout << "  --names <file>        Use Ghidra-derived function names (tools/ghidra/build_names.py)\n";
+     std::cout << "  -h, --help            Show this help\n";
+@@ -84,6 +85,7 @@ int main(int argc, char* argv[]) {
+     bool single_function = false;
+     bool emit_comments = true;
+     bool aggressive_scan = true;
++    bool dispatch_blocks = false;
+     int specific_bank = -1;
+     std::vector<uint32_t> manual_entry_points;
+     std::string trace_file_path;
+@@ -136,6 +138,8 @@ int main(int argc, char* argv[]) {
+                      std::cerr << "Invalid entry point format (expected bank:addr): " << param << "\n";
+                 }
+             }
++        } else if (arg == "--dispatch-blocks") {
++            dispatch_blocks = true;
+         } else if (arg == "--no-scan") {
+             aggressive_scan = false;
+         } else if (arg == "--use-trace") {
+@@ -275,6 +279,7 @@ int main(int argc, char* argv[]) {
+     gen_opts.output_dir = output_dir;
+     gen_opts.emit_comments = emit_comments;
+     gen_opts.single_function_mode = single_function;
++    gen_opts.dispatch_blocks = dispatch_blocks;
+     
+     auto output = gbrecomp::codegen::generate_output(
+         ir_program, rom.data(), rom.size(), gen_opts);

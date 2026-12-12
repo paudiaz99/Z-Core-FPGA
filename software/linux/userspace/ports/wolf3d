@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+work=$(mktemp -d /tmp/zcore-wolf3d.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+tar -xzf /usr/share/zcore/game-data/wolf3d.tar.gz -C "$work"
+cd "$work"
+mkdir -p /root/.wolf4sdl
+/usr/bin/wolf3d-bin --res 320 200 --joystick -1 --nograbmouse --configdir /root/.wolf4sdl "$@"

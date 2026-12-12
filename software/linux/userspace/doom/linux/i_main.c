@@ -16,7 +16,7 @@ static void restore(void) { if(have_tty) tcsetattr(0,TCSANOW,&saved); }
 static void stop(int sig) { restore(); _exit(128+sig); }
 int main(int argc,char **argv) {
     if(argc>1 && !strcmp(argv[1],"--help")) {
-        puts("DOOM for Z-Core Linux: VGA display, WASD movement, space fire, E use, Esc menu.\n"
+        puts("DOOM for Z-Core Linux: LCD preferred, VGA available, WASD movement, space fire, E use, Esc menu.\n"
              "--frames N stops after N frames (bring-up check). Ctrl-C quits."); return 0;
     }
     for(int i=1;i+1<argc;i++) if(!strcmp(argv[i],"--frames")) linux_frame_limit=atoi(argv[i+1]);

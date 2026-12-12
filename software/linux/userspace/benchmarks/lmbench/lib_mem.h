@@ -24,8 +24,8 @@
 #define REPEAT_15(m)	REPEAT_14(m) m(15)
 
 struct mem_state {
-	char*	addr;
-	char*	base;
+	char*	addr;	/* raw pointer returned by malloc */
+	char*	base;	/* page-aligned pointer */
 	char*	p[MAX_MEM_PARALLELISM];
 	int	initialized;
 	int	width;
@@ -56,5 +56,5 @@ size_t	line_find(size_t l, int warmup, int repetitions, struct mem_state* state)
 double	line_test(size_t l, int warmup, int repetitions, struct mem_state* state);
 double	par_mem(size_t l, int warmup, int repetitions, struct mem_state* state);
 
-#endif
+#endif /* LMBENCH_MEM_H */
 

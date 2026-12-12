@@ -23,6 +23,7 @@ static u64 notrace cycles(void)
 }
 static void compare(u64 value)
 {
+	/* Avoid transient early MTIP while updating the split comparator. */
 	writel(~0U, base + 12);
 	writel(value >> 32, base + 16);
 	writel((u32)value, base + 12);
@@ -64,7 +65,10 @@ static int __init timer_init(struct device_node *np)
 	if (!base)
 		return -ENOMEM;
 	compare(~0ULL);
-	writel(0x0b, base + 8);
+	writel(0x0b, base + 8); /* enable, count up, internal clock, IRQ gate */
+	/* RISC-V M-mode delay/time helpers use this legacy exported pointer.
+	 * The selected CLINT driver owns its definition, but no CLINT DT node
+	 * is present: only this timer initializes it. */
 	clint_time_val = base;
 	ret = request_percpu_irq(irq, interrupt, "zcore-timer", &events);
 	if (ret)

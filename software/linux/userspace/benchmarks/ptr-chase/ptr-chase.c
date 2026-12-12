@@ -1,14 +1,10 @@
 /*
- * SPDX-License-Identifier: BSD-3-Clause
- * Copyright (c) 2019 Milan Radulovic et al. (BSC pointer-chase)
- * Copyright (c) 2025–2026 Pau Díaz Cuesta (Z-Core port)
- *
- * Pointer-chase memory-latency benchmark for Z-Core (Linux userspace port).
+ * ptr_chase_zcore.c — pointer-chase memory-latency benchmark for Z-Core.
  *
  * A single-binary adaptation of the BSC pointer-chase benchmark
  * (arraygen + ptr_chase, Copyright (c) 2019 Milan Radulovic et al., BSD-3),
  * merged so the random walk is generated in memory (no array.dat file, no
- * libc). Full license: software/benchmarks/ptr_chase/LICENSE
+ * libc) and run directly on bare-metal Z-Core.
  *
  * Method: build a random single Hamiltonian cycle over N elements with
  * Sattolo's algorithm, then chase dependent loads (off = mem[base+off]) so
@@ -37,23 +33,30 @@
 #define STR(x)  #x
 #define XSTR(x) STR(x)
 
+/* Inner-loop unroll factor (replaces loop.h). Keep small enough that the
+   unrolled body stays within the 1 KB instruction cache. */
 #define CHASE_UNROLL 32
 
+/* Largest working set to sweep: 8 MB (256x the 32 KB D-cache). */
 #ifndef MAX_BYTES
 #define MAX_BYTES (8u * 1024u * 1024u)
 #endif
 #define MAX_ELEMS (MAX_BYTES / 4u)
 
+/* Dependent loads timed per size (multiple of CHASE_UNROLL). */
 #define ACCESSES (1u << 20)
 
+/* Linux owns this zero-initialized BSS array; each measurement fills it anew. */
 static uint32_t g_buf[MAX_ELEMS] ;
 
+/* Working-set sizes in bytes, bracketing the 32 KB cache. */
 static const uint32_t ws_bytes[] = {
     1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072,
     262144, 524288, 1048576, 2097152, 4194304, 8388608
 };
 #define NSIZES (sizeof(ws_bytes) / sizeof(ws_bytes[0]))
 
+/* ---- xorshift32 PRNG (no libc) ---- */
 static uint32_t xs = 0x12345678u;
 static inline uint32_t xrand(void)
 {
@@ -65,10 +68,15 @@ static inline uint32_t xrand(void)
     return x;
 }
 
+/* Build a random single N-cycle in g_buf via Sattolo's algorithm, then store
+   each successor as a byte offset (index * 4). Chasing off = mem[base+off]
+   from off=0 then visits all N elements in random order before repeating. */
 static void gen_cycle(uint32_t n)
 {
     for (uint32_t i = 0; i < n; i++)
         g_buf[i] = i;
+    /* Sattolo: i = n-1 .. 1, pick j uniformly in [0, i). Guarantees a single
+       cycle of length n (no fixed points / sub-cycles). */
     for (uint32_t i = n - 1; i > 0; i--) {
         uint32_t j = xrand() % i;
         uint32_t t = g_buf[i];
@@ -76,9 +84,11 @@ static void gen_cycle(uint32_t n)
         g_buf[j] = t;
     }
     for (uint32_t i = 0; i < n; i++)
-        g_buf[i] <<= 2;
+        g_buf[i] <<= 2; /* successor index -> byte offset */
 }
 
+/* Chase `naccesses` dependent loads (naccesses must be a multiple of
+   CHASE_UNROLL). Returns the final offset so the work can't be elided. */
 static uint32_t do_chase(const void *base, uint32_t start_off, uint32_t naccesses)
 {
     uint32_t off = start_off;
@@ -99,7 +109,7 @@ static uint32_t do_chase(const void *base, uint32_t start_off, uint32_t naccesse
 
 int main(void)
 {
-    uart_set_baud(27);
+    uart_set_baud(27); /* ~115200 baud, matches bootloader */
 
     uprintf("\r\n");
     uprintf("-------------------------------------------------------------\r\n");
@@ -120,6 +130,7 @@ int main(void)
 
         gen_cycle(n);
 
+        /* Warm up / reach steady state (result discarded). */
         sink ^= do_chase(g_buf, 0, ACCESSES);
 
         uint64_t t0 = cycles64();
@@ -127,10 +138,10 @@ int main(void)
         uint64_t elapsed = cycles64() - t0;
         sink ^= last;
 
-        uint64_t lat_x100 = elapsed * 100ULL / ACCESSES;
+        uint64_t lat_x100 = elapsed * 100ULL / ACCESSES; /* cycles*100/access */
         uint32_t lw = (uint32_t)(lat_x100 / 100);
         uint32_t lf = (uint32_t)(lat_x100 % 100);
-        uint32_t ns = (uint32_t)(lat_x100 / 5);
+        uint32_t ns = (uint32_t)(lat_x100 / 5); /* cyc * (1e9/CPU_HZ) = cyc*20 */
 
         uprintf("%9lu  %7lu     %4u.%02u    %7u\r\n",
                 (unsigned long)bytes, (unsigned long)n, lw, lf, ns);

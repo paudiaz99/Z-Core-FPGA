@@ -33,6 +33,8 @@ cmd = [args.verilator, "-Wno-fatal", "--unroll-count", "16384",
        *map(str, files), str(rtl / "axil_master.v"), str(ROOT / "tests/rtl/linux-sim.cpp")]
 with (out / "build.log").open("w") as log:
     subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True)
+    # Remove the old archive: ar keeps stale objects from a previous build.
+    (out / "Vlinux_sim__ALL.a").unlink(missing_ok=True)
     subprocess.run(["make", "-C", str(out), "-f", "Vlinux_sim.mk", "-j4"],
                    stdout=log, stderr=subprocess.STDOUT, check=True)
 if not args.build_only:

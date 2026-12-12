@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onboard ADC touch wiring</title>
+<style>
+body{margin:0;color:var(--foreground);font-family:var(--font-sans);line-height:1.5}
+main{min-width:0}h2,h3,strong{font-weight:500}h2{margin:0 0 10px}h3{margin:22px 0 10px}.detail{color:var(--muted-foreground)}
+table{width:100%;border-collapse:collapse;text-align:left}th{font-weight:500}th,td{padding:10px 6px;border-bottom:1px solid var(--border);vertical-align:top}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
+.flow{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}.node{flex:1;min-width:140px;padding:8px 0}.node strong{display:block}.note{border-top:1px solid var(--border);padding-top:12px;margin-top:18px}
+@media(max-width:460px){.node{min-width:100px}th,td{padding:8px 4px}}
+</style></head><body><main aria-label="Selected shared-pin touchscreen hardware">
+<h2>Selected route: DE10-Lite onboard ADC</h2>
+<div class="detail">Keep every existing LCD wire. Add buffered analog taps; no screen trace cuts.</div>
+<h3>Extra connections</h3>
+<table aria-label="Additional screen to ADC signal paths">
+<thead><tr><th>Screen signal</th><th>Existing LCD wire</th><th>Additional analog tap</th></tr></thead>
+<tbody>
+<tr><td>LCD_CS / Y+</td><td>JP1 pin 16</td><td>Buffer A → JP8 pin 2<br><span class="detail">A1 / ADC_IN1</span></td></tr>
+<tr><td>LCD_RS / X−</td><td>JP1 pin 17</td><td>Buffer B → JP8 pin 3<br><span class="detail">A2 / ADC_IN2</span></td></tr>
+</tbody></table>
+<div class="flow" role="list" aria-label="Touch acquisition flow">
+<div class="node" role="listitem"><strong>FPGA</strong><span class="detail">Drain LCD → drive electrodes</span></div>
+<div class="node" role="listitem"><strong>Onboard ADC</strong><span class="detail">Sample → restore LCD pins</span></div>
+<div class="node" role="listitem"><strong>Linux → SDL</strong><span class="detail">Normal finger events</span></div>
+</div>
+<h3>Your buffer: MCP6284, 14 pins</h3>
+<table aria-label="Buffer prototype pin connections">
+<thead><tr><th>Chip pins</th><th>Connection</th></tr></thead><tbody>
+<tr><td>3 → input A</td><td>Screen LCD_CS</td></tr>
+<tr><td>1 joined to 2</td><td>Output A → JP8 A1</td></tr>
+<tr><td>5 → input B</td><td>Screen LCD_RS</td></tr>
+<tr><td>7 joined to 6</td><td>Output B → JP8 A2</td></tr>
+<tr><td>4 / 11 · power</td><td>3.3 V / ground · JP1 29 / 30</td></tr>
+<tr><td>10 and 12 · unused + inputs</td><td>3.3 V</td></tr>
+<tr><td>9 and 13 · unused − inputs</td><td>Ground</td></tr>
+<tr><td>8 and 14 · unused outputs</td><td>Leave unconnected</td></tr>
+</tbody></table>
+<div class="detail">100 nF close between power pins 4 and 11; a nearby 1 µF or larger supply capacitor. Identify pin 1 from the package mark.</div>
+<div class="note"><strong>Hardware verification remains.</strong> JP8 has a low-resistance divider, so buffers prevent loading the touch layer. Verify shield routing, drive current, and loaded buffer output before enabling touch.</div>
+<div class="detail">Touch is disabled in the default build/device tree. Physical accuracy and performance are unmeasured.</div>
+<div class="detail"><a href="https://faculty-web.msoe.edu/johnsontimoj/Common/FILES/de10-lite.pdf">Terasic schematic</a> · <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/20001811F.pdf">MCP6284 datasheet · Table 3-2, Figure 4-6B</a></div>
+</main></body></html>

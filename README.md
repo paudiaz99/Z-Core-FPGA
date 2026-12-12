@@ -14,7 +14,7 @@
 **Z-Core FPGA Implementation for DE10-Lite Board**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![RISC-V](https://img.shields.io/badge/RISC--V-RV32IMA-green?logo=riscv)
+![RISC-V](https://img.shields.io/badge/RISC--V-RV32IMAC-green?logo=riscv)
 [![FPGA](https://img.shields.io/badge/FPGA-MAX%2010-0071c5.svg)](https://www.altera.com/asap/offering/a1jui0000049upbmam/max-10-device-family-de10-lite-board)
 [![Board](https://img.shields.io/badge/Board-DE10--Lite-00a98f.svg)](https://www.terasic.com.tw/cgi-bin/page/archive.pl?Language=English&No=1021)
 
@@ -48,11 +48,18 @@
 
 ## Overview
 
-This repository contains the FPGA implementation of the Z-Core RISC-V processor, targeting the Intel DE10-Lite development board (MAX 10 FPGA). The current core implements RV32IMA, Zicsr and Zifencei, with a 16 KB direct-mapped instruction cache, a 32 KB 2-way set-associative write-back/write-allocate data cache, a hybrid branch predictor and a 64 MB SDRAM interface.
+This repository contains the FPGA implementation of the Z-Core RISC-V processor, targeting the Intel DE10-Lite development board (MAX 10 FPGA). The current core implements RV32IMAC, Zicsr and Zifencei, with 32 KiB two-way instruction and data caches, 16-byte burst-filled lines, next-line instruction prefetch, a coalescing write buffer, a four-entry load miss queue with register scoreboarding, a hybrid branch predictor with a 16-entry return address stack and a 64 MB SDRAM interface. The data cache uses write-back/write-allocate.
 
 The system supports bare-metal programs and no-MMU Linux. Small programs run from on-chip Block RAM (16 KB); larger programs and Linux are loaded into SDRAM through the UART bootloader. Linux runs the kernel in Machine mode and userspace in User mode, with VGA DOOM, benchmarks and terminal tools.
 
-The Quartus project, SDRAM IP, software and matched Linux boot files are included here. No sibling checkout, external drive or submodule is required. See the [main Z-Core repository](https://github.com/paudiaz99/Z-Core) for processor development.
+For a Whadda WPSH412 LCD, see [LCD wiring and bare-metal demo](doc/LCD.md).
+`make lcd-test` builds its GPIO-driven 320x240 test. The
+[hardware LCD engine](doc/LCD_ACCEL.md) uses the same pins and accelerates
+packed pixels, RGB332 conversion and fills; build its demo with
+`make lcd-test-fast`. `make test-lcd` checks both implementations, including
+FIFO backpressure, physical output timing and preservation of the 2x16 LCD pins.
+
+The Quartus project, SDRAM IP and Linux sources (`software/linux`) are in this repository. The game engines under `software/linux/games` are submodules. CPU development stays in the [Z-Core repository](https://github.com/paudiaz99/Z-Core).
 
 ---
 
@@ -70,11 +77,13 @@ The Quartus project, SDRAM IP, software and matched Linux boot files are include
 |-----------|-------|
 | Target FPGA | Intel MAX 10 (10M50DAF484C7G) |
 | Operating Frequency | 50 MHz |
-| ISA | RV32IMA + Zicsr + Zifencei |
+| ISA | RV32IMAC + Zicsr + Zifencei |
 | Privilege | Machine/User modes; no MMU |
-| Instruction Cache | 16 KB direct-mapped (4096 entries) |
-| Data Cache | 32 KB 2-way set-associative (write-back, write-allocate) |
-| Branch Predictor | 2-Bit Branch Predictor |
+| Instruction Cache | 32 KB 2-way set-associative, 16-byte lines, next-line prefetch |
+| Data Cache | 32 KB 2-way set-associative, 16-byte lines (write-back, write-allocate) |
+| Memory pipeline | 8-line coalescing write buffer; line-merged MSHR (4 lines × 4 loads, store misses overlapped) with register scoreboard |
+| CPU bus | AXI4 subset with IDs: 4-beat line bursts, up to 4 queued line reads, posted line writes; AXI4-Lite peripherals |
+| Branch Predictor | Hybrid predictor with 16-entry return address stack |
 | BRAM | 16 KB on-chip (bootloader + small apps) |
 | SDRAM | 64 MB IS42S16320D @ 100 MHz (via AXI-CDC bridge) |
 | Peripherals | UART, GPIO (16-bit), VGA (320×200 RGB332), 64-bit Timer |
@@ -108,6 +117,59 @@ All measurements on DE10-Lite (MAX 10) at 50 MHz running bare-metal. For a detai
 |--------|-----------|
 | SDRAM (cache miss path) | 4.15 – 4.66 MB/s |
 | Data Cache (cache hit path) | 57 – 80 MB/s |
+
+### Linux on the board (cache hierarchy upgrade)
+
+Measured on the DE10-Lite at 50 MHz under Linux with `perf stat`, using the same
+kernel and root filesystem for each bitstream. Pokémon Yellow, 600 headless
+frames, mean of three runs; frame checksums are identical across builds.
+
+| Metric | Before | Caches + MSHR | + 4 outstanding bus requests | + overlapped misses |
+|--------|-------:|------:|------:|------:|
+| Cycles | 1,241 M | 547 M | 515 M | 509 M |
+| IPC | 0.293 | 0.645 | 0.684 | 0.742 |
+| I-cache MPKI / miss rate | 42.3 / 4.23% | 2.0 / 0.20% | 1.8 / 0.18% | 1.0 / 0.10% |
+| D-cache MPKI / miss rate | 19.1 / 5.94% | 7.4 / 2.33%* | 7.5 / 2.34%* | 16.4 / 5.25%* |
+| Time (600 frames) | 25.7 s | 11.1 s | 10.5 s | 10.4 s |
+
+\* With the MSHR, each load that merges into a line already being fetched
+counts as a miss. Overlapped store misses also count, so D-MPKI rises even
+while cycles fall.
+
+With overlapped misses (`Z-Core.overlap.sof`): Linux CoreMark ≈127
+iterations/s (unchanged; compute-bound). STREAM (Linux, 3 MiB arrays; no
+FPU, so the double kernels are partly soft-float bound): Copy 16.9, Scale
+3.0, Add 8.5, Triad 3.0 MB/s (was 12.9 / 2.9 / 7.1 / 2.7 with 4 outstanding
+requests; caches + MSHR: 10.5 / 3.0 / 6.0 / 2.6).
+
+The high-miss-rate games gain again from line-merged loads, non-blocking
+store misses and I-side queued reads. Same image family as the 4-outstanding
+column; Pokémon checksum still `458a9824…`.
+
+| Game | Cycles per frame | fps | IPC |
+|------|-----------------:|----:|----:|
+| Wolfenstein 3D (level 0, 300 frames) | 8.04 M → 6.54 M (−18.7%) | 5.65 → 6.83 | 0.383 → 0.469 |
+| Prince of Persia (level 1, 600 frames) | 6.44 M → 5.40 M (−16.2%) | 7.20 → 8.51 | 0.320 → 0.380 |
+| Pokémon Yellow (600 headless frames) | 0.917 M → 0.848 M (−7.5%) | 53.7 → 58.0 | 0.688 → 0.742 |
+
+`perf stat --mem` shows the store-miss path moving into the MSHR: in
+Wolfenstein, blocking D-side single-word refills fall from 16.6 M to
+0.96 M while MSHR line fills rise from 10.4 M to 25.7 M (mean line
+occupancy 0.85 of 4). Instruction fetches now share the queued read port
+with data fills. The SDRAM path is still the limiter at about 20.8 cycles
+per line once two reads are outstanding.
+
+`zcore-membench` checks the memory counters against microbenchmarks whose
+traffic is known in advance (336 checks, all passing on the board; 252 of
+them invariants). Gains vs the previous bitstream: `seqread4` −24% cycles
+(same-line loads share one entry), `seqwrite` −32%, `copy` −22%, `add`
+−29%, `add-aligned` −66%, `icache` −9%. Pointer-chasing stays flat
+(SDRAM-bound); `chase1` and `rmw` are a few percent slower from the
+one-cycle installer hold.
+
+Details:
+[cache hierarchy results](https://github.com/paudiaz99/Z-Core/blob/main/doc/plans/2026-11-14-cache-hierarchy-results.md)
+in the core repository.
 
 ---
 
@@ -168,7 +230,7 @@ VGA displays the picture; UART supplies controls. Esc opens the menu, WASD moves
 
 ### Linux tools and benchmarks
 
-The image also includes lscpu, top, htop, nano, Vim tiny, perf counting, CoreMark, original Dhrystone/Whetstone/STREAM, pointer chase, WB3D and three lmbench kernels.
+The image also includes lscpu, top, htop, nano, Vim tiny, perf counting (including `perf stat --mem` for the memory-system counters), CoreMark, original Dhrystone/Whetstone/STREAM, pointer chase and WB3D.
 
 ```sh
 lscpu
@@ -280,23 +342,36 @@ The `software/tests/` directory contains examples compiled with the RISC-V GNU T
 ├── rtl/
 │   ├── z_core_top_model.v
 │   ├── z_core_control_u.v
-│   ├── z_core_csr_file.v
+│   ├── z_core_fetch_buffer.v
+│   ├── z_core_decompressor.v
 │   ├── z_core_instr_cache.v
+│   ├── z_core_iprefetch.v
 │   ├── z_core_data_cache.v
+│   ├── z_core_mshr.v
+│   ├── z_core_scoreboard.v
 │   ├── z_core_write_buffer.v
+│   ├── z_core_lcd_dma.v
+│   ├── z_core_lcd_stream.v
+│   ├── z_core_touch.v
+│   ├── axi_bst_adapter.v
+│   ├── bst_cdc.v
+│   ├── bst_arb2.v
+│   ├── sdram_burst_engine.v
 │   ├── axil_*.v
 │   ├── axi_sdram_bridge.v
 │   ├── sdram_axi_top.v
-│   ├── sdram_pll0.v / .qip
-│   └── Sdram_Control/
+│   ├── Sdram_Control/
+│   └── touch_adc_ip/
 ├── software/
 │   ├── bootloader/
 │   ├── libs/
+│   ├── lcd_test/
 │   ├── tests/
 │   ├── benchmarks/
 │   ├── sdram_test/
 │   └── linux/
 ├── scripts/
+├── tests/
 ├── doc/
 ├── Z-Core.qpf
 ├── Z-Core.qsf
@@ -342,7 +417,7 @@ The Linux Image loads at `0x10000000`, its entry shim at `0x13fe0000`, and its D
 | [CPU.md](doc/CPU.md) | Pipeline, privilege, caches and performance counters |
 | [LINUX.md](doc/LINUX.md) | Linux build, boot, applications and limitations |
 
-**Timing at 50 MHz is not closed.** The bundled counter release passed Quartus, directed RTL tests and Linux simulation; it has not been uploaded to the board.
+**Timing:** `Z-Core.sdc` constrains the 100 MHz SDRAM PLL domain, the SDRAM pins and the asynchronous 50/100 MHz crossings. The overlapped-misses bitstream meets setup, hold, recovery and removal on every clock at every corner (50 MHz core setup at slow 85 °C: +0.330 ns; hold +0.247 ns) and uses 35,358 logic elements (71%). It is validated on the board (Linux boot, Pokémon checksums, CoreMark, STREAM, Wolfenstein 3D, Prince of Persia and DOOM).
 
 ---
 

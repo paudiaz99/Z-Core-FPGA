@@ -58,4 +58,4 @@ void	regression(double *x, double *y, double *sig, int n,
 		   double *a, double *b, double *sig_a, double *sig_b, 
 		   double *chi2);
 
-#endif
+#endif /* _STATS_H */

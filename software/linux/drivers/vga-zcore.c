@@ -12,6 +12,11 @@
 static void __iomem *base;
 static u32 frame[FRAME_SIZE / 4];
 static DEFINE_MUTEX(frame_lock);
+
+/* Stream one ordered FIFO block; N retains the original per-word path.
+ * Z-Core is little endian, so writesl and writel emit identical bytes. */
+static bool fifo_batch = true;
+module_param_named(fifo_batch, fifo_batch, bool, 0644);
 static ssize_t write_frame(struct file *f, const char __user *buf, size_t n, loff_t *pos)
 {
 	int i;
@@ -22,7 +27,12 @@ static ssize_t write_frame(struct file *f, const char __user *buf, size_t n, lof
 		return -EFAULT;
 	}
 	writel(0, base);
-	for (i = 0; i < FRAME_SIZE / 4; i++) writel(frame[i], base + 12);
+	/* F-VGA-FIFO-WRITESL: mode read ONCE under the existing mutex via
+	 * READ_ONCE; both branches at the same parameters. */
+	if (READ_ONCE(fifo_batch))
+		writesl(base + 12, frame, FRAME_SIZE / 4);
+	else
+		for (i = 0; i < FRAME_SIZE / 4; i++) writel(frame[i], base + 12);
 	mutex_unlock(&frame_lock);
 	return n;
 }

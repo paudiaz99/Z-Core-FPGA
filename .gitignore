@@ -4,9 +4,14 @@
 /output_files/
 /build/
 /logs/
-/software/linux/build/
-/software/linux/sources/
+/software/linux/build
+/software/linux/sources
+/software/linux/logs
 /software/linux/userspace/out/
+/software/linux/docs/profiling/
+/software/linux/HANDOFF.md
+/software/linux/HANDOF.md
+/software/linux/*.vcd
 __pycache__/
 *.pyc
 *.o
@@ -29,9 +34,12 @@ __pycache__/
 /software/benchmarks/coremark/coremark/*.log
 /software/benchmarks/coremark/coremark/*.info
 
-/tests/
+/tests/*
+!/tests/rtl/
+!/tests/lcd/
+/tests/rtl/*.S
+/tests/rtl/*.s
 /software/tests/
-/doc/VALIDATION.md
 
 *.wad
 *.sof

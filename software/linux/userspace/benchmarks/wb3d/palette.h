@@ -1,5 +1,11 @@
-/* SPDX-License-Identifier: MIT
- * Copyright (c) 2025–2026 Pau Díaz Cuesta
+/* Generated: NHUE hues x 12 faces (6 quads, 2 triangles each).
+ *
+ * Objects sharing a palette made overlapping cubes indistinguishable on VGA --
+ * a cube edge is only visible where the colour changes. Object i takes hue
+ * i % NHUE, and each of its six quads a distinct brightness, so silhouettes
+ * and faces both read as separate objects.
+ *
+ * RGB332: RRRGGGBB.
  */
 #ifndef WB3D_PALETTE_H
 #define WB3D_PALETTE_H
@@ -21,4 +27,4 @@ static const uint8_t face_col[NHUE][12] = {
     { 0xB5, 0xB5, 0x4A, 0x4A, 0x94, 0x94, 0x4A, 0x4A, 0x6F, 0x6F, 0x25, 0x25 },
 };
 
-#endif
+#endif /* WB3D_PALETTE_H */

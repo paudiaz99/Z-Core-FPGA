@@ -199,6 +199,27 @@ begin
                 begin
                 	rp_shift <= 4'b1111;
                 	rp_done <= 1;
+                	// P1-FIX (engineering-r2, LINE-STREAM): PM_STOP is a single-cycle
+                	// pulse from Sdram_Control.v (registered off ST==SC_CL+mLENGTH;
+                	// ST free-runs). Normally it is consumed by the else-branch below
+                	// which clears ex_read/ex_write so rp_done can decay. When the
+                	// pulse lands on this rp-set edge (happens at mLENGTH==4,
+                	// SC_CL=3/SC_RCD=3/SC_PM=1: PM_STOP edge == T+6+mLENGTH == T+10
+                	// == rp-set edge), this branch has priority and the pulse was
+                	// lost: ex_read/ex_write stuck 1 -> rp_done stuck 1 -> no further
+                	// READA/WRITEA/REFRESH ever accepted (permanent deadlock).
+                	// Fix: consume the pulse here too. The page burst has ended (the
+                	// top level injects PRECHARGE on this same cycle), so clearing
+                	// the page-mode extension flags now is exactly the semantic of
+                	// the PM_STOP branch below; the rp_shift/rp_done reload above
+                	// still enforces the precharge-to-next-activate spacing. For any
+                	// configuration where PM_STOP does not coincide with this edge,
+                	// PM_STOP==0 here and this change is a no-op.
+                	if (PM_STOP == 1)
+                	begin
+                		ex_read  <= 1'b0;
+                		ex_write <= 1'b0;
+                	end
                 end
                 else
                 begin						
@@ -240,6 +261,8 @@ always @(posedge CLK or negedge RESET_N)
 begin
         if (RESET_N == 0)
         begin
+                // Unused in page mode; tie their normal-cycle values too so
+                // reset-only assignments cannot infer reset-gated latches.
                 oe_shift <= 0;
                 oe1      <= 0;
                 oe2      <= 0;
@@ -247,6 +270,11 @@ begin
         end
         else
         begin
+                if (SC_PM != 0) begin
+                        oe_shift <= 0;
+                        oe1 <= 0;
+                        oe2 <= 0;
+                end
                 if (SC_PM == 0)
                 begin
                         if (do_writea == 1)

@@ -65,7 +65,7 @@ Applications use PIC bFLT with code/data loaded into RAM and 64 KiB stacks.
 Vim disables linker relaxation to prevent absolute calls into low ROM addresses.
 The no-MMU kernel needs contiguous physical allocations; DOOM requests a 6 MiB
 zone, falls back to 3 MiB and reports allocation failure cleanly. WAD metadata
-and cache tables are owned by that checked zone.
+and cache tables are owned by that checked zone. The game image uses about 38.5 MB of the 64 MB board, so about 20 MB is left. After a game, that free memory can be split into pieces of 2 MiB or less. Pokémon Yellow and DOOM then fail to start until you reboot.
 
 ## Commands and limitations
 
@@ -90,9 +90,14 @@ kernel-only counting is unavailable.
 lscpu
 perf list
 zcore-counters
-perf stat -e cycles,instructions,branch-misses -- fpga-dhrystone-quick
+perf stat -e cycles,instructions,branch-misses -- dhrystone
 perf stat -a -e cycles,instructions,icache-hits,icache-misses --timeout 1000
+perf stat -a --mem -- pokeyellow-bin --headless --frames 600 --fps 0
 ```
+
+`perf stat --mem` prints cycles, instructions and the 19 memory-system events, with the averages. Those events count in every mode, so `-u` is refused. The names are in [CPU.md](CPU.md#counters).
+
+`zcore-membench` runs small kernels with a known memory pattern and checks the counters. It exits 1 if a check fails. Stop `oledmon` first if you want a quiet run.
 
 Events are enabled and disabled separately, so their intervals differ by
 system-call overhead. All are stopped before UART reporting.
@@ -115,6 +120,7 @@ of all counters at once. Each 64-bit read uses high/low/high retry.
 | 10 | memory-fetches |
 | 11 | uncached-accesses |
 | 12 | dcache-misses |
+| 13–31 | memory system: `mshr-load-occupancy`, `mshr-full-stalls`, `mshr-line-occupancy`, `mshr-filled`, `mshr-store-waits`, `mshr-wb-waits`, `mshr-bus-waits`, `bus-lfb-inflight`/`-requests`, `bus-ifetch-inflight`/`-requests`, `bus-dread-inflight`/`-requests`, `bus-write-inflight`/`-requests`, `bus-ar-stalls`, `bus-single-waits`, `sdram-full-waits`, `sdram-lcd-waits` (definitions in [CPU.md](CPU.md#csrs-and-counters)) |
 
 `icache-hits` and `icache-misses` count retired instructions, including FENCE.I.
 Each retired instruction increments one of them: a hit when it was consumed
@@ -151,7 +157,6 @@ The main commands use original Linux/Unix sources wherever available:
 | `dhrystone` | Netlib Dhrystone 2.1, separate compilation, libc string routines and Unix process CPU timing |
 | `whetstone` | Netlib C double-precision Whetstone 1.2; uses software floating point on RV32IMA |
 | `stream` | McCalpin STREAM 5.10, original double-precision kernels and numeric validation |
-| `lmbench-*` | Original memory/syscall kernels with an explicitly labelled sequential no-MMU harness |
 | `ptr-chase`, `wb3d` | Linux ports of the FPGA-specific memory/write-buffer stress tests |
 
 Upstream copies and exact download hashes are in `userspace/benchmarks/original/SOURCES.json`.
@@ -166,9 +171,6 @@ coremark
 printf '1000000\n' | dhrystone
 whetstone 100
 stream
-lmbench-bw_mem -N 1 64k rd
-lmbench-lat_mem_rd -N 1 1 64
-lmbench-lat_syscall -N 1 null
 ptr-chase
 wb3d
 ```
@@ -183,25 +185,24 @@ STREAM uses its supported compile-time array-size setting: 131072 doubles per
 array (1 MiB each), three arrays, 10 repetitions. Each array exceeds 20 times
 this CPU's 32 KiB D-cache. `stream-quick` uses 16384 doubles per array for
 bring-up only, below that recommended footprint, so do not publish its output
-as a standard STREAM result.
+as a standard STREAM result. Both builds place the three arrays back to back,
+a multiple of the 16 KiB cache way apart, so Add and Triad keep all three
+streams in the same cache sets and refetch lines.
 
-The earlier FPGA adaptations remain under `fpga-dhrystone`, `fpga-whetstone`,
-and `fpga-stream`, plus their `-quick` versions. These are comparison variants;
-FPGA Whetstone is fixed-point and FPGA STREAM is int32. The main commands above
-use the original benchmark arithmetic instead.
+The earlier FPGA adaptations (`fpga-dhrystone`, `fpga-whetstone`,
+`fpga-stream` and their `-quick` versions) and the three lmbench kernels are no
+longer installed. Their sources stay in `userspace/benchmarks/`, and the main
+commands above use the original benchmark arithmetic.
 
 The FPGA stress-test ports use Linux-owned memory and libc I/O and return to
 the shell. WB3D retains the original relative scratch layout, uses libc memory
 routines, and checks all six phases without the endless VGA animation. Full
 pointer chase retains its 8 MiB sweep; `ptr-chase-quick` allocates just 64 KiB.
+Its banner still describes 4-byte cache lines (the lines are 16 bytes);
+`zcore-membench chase1` measures the miss latency.
 The kernel permits contiguous allocations up to 32 MiB for large bFLT programs
 and application heaps. Linux interrupts and scheduling contribute to elapsed cycle
 measurements; these are Linux runs at the current 50 MHz board clock.
-
-lmbench's fork-based original harness cannot run on this no-MMU libc. The
-installed memory/syscall tests retain their kernels but use a single-worker
-harness; only `-P 1` is supported. Treat their reports as no-MMU variants, not
-an unmodified full lmbench suite. Multiprocess/network tests are unavailable.
 
 ## Display and terminal programs
 

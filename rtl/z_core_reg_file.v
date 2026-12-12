@@ -23,7 +23,6 @@ SOFTWARE.
 */
 
 module z_core_reg_file(
-    // Inputs
     input clk,
     input [4:0] rd,
     input [31:0] rd_in,
@@ -32,12 +31,9 @@ module z_core_reg_file(
     input write_enable,
     input reset,
 
-    // Outputs
     output [31:0] rs1_out,
     output [31:0] rs2_out
 );
-
-    // Register Iniialization
 
     reg [31:0] reg_r1_q;
     reg [31:0] reg_r2_q;
@@ -70,9 +66,6 @@ module z_core_reg_file(
     reg [31:0] reg_r29_q;
     reg [31:0] reg_r30_q;
     reg [31:0] reg_r31_q;
-
-
-     /* Synchronous read */
 
     always @(posedge clk) begin
         if(reset) begin
@@ -142,8 +135,6 @@ module z_core_reg_file(
             if(rd == 5'h1F) reg_r31_q <= rd_in;
         end
     end
-
-    /* Asynchronous read */
 
     reg [31:0] rs1_reg;
     reg [31:0] rs2_reg;

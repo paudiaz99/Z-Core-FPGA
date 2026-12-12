@@ -1,18 +1,3 @@
-// ============================================================================
-// Multiplier Unit Wrapper
-// 32-bit x 32-bit = 64-bit multiplication
-//
-// Change the include and instantiation below to switch implementations:
-// - z_core_mult_tree  : Educational tree-based (62 adders)
-// - z_core_mult_synth : Synthesis-optimized (* operator)
-//
-// RISC-V M Extension: MUL, MULH, MULHSU, MULHU
-// ============================================================================
-
-// === SELECT IMPLEMENTATION HERE ===
-// `define USE_TREE_MULTIPLIER  // Uncomment for educational tree version
-
-
 module z_core_mult_unit (
     input [31:0] op1,
     input [31:0] op2,

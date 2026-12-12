@@ -21,8 +21,17 @@ Original Author: Shay Gal-on
 */
 #include "coremark.h"
 
+/* Function: iterate
+	Run the benchmark for a specified number of iterations.
 
+	Operation:
+	For each type of benchmarked algorithm:
+		a - Initialize the data block for the algorithm.
+		b - Execute the algorithm N times.
 
+	Returns:
+	NULL.
+*/
 static ee_u16 list_known_crc[]   =      {(ee_u16)0xd4b0,(ee_u16)0x3340,(ee_u16)0x6a79,(ee_u16)0xe714,(ee_u16)0xe3c1};
 static ee_u16 matrix_known_crc[] =      {(ee_u16)0xbe52,(ee_u16)0x1199,(ee_u16)0x5608,(ee_u16)0x1fd7,(ee_u16)0x0747};
 static ee_u16 state_known_crc[]  =      {(ee_u16)0x5e47,(ee_u16)0x39bf,(ee_u16)0xe5a4,(ee_u16)0x8e3a,(ee_u16)0x8d84};
@@ -50,7 +59,7 @@ void *iterate(void *pres) {
 ee_s32 get_seed_args(int i, int argc, char *argv[]);
 #define get_seed(x) (ee_s16)get_seed_args(x,argc,argv)
 #define get_seed_32(x) get_seed_args(x,argc,argv)
-#else
+#else /* via function or volatile */
 ee_s32 get_seed_32(int i);
 #define get_seed(x) (ee_s16)get_seed_32(x)
 #endif
@@ -59,9 +68,22 @@ ee_s32 get_seed_32(int i);
 ee_u8 static_memblk[TOTAL_DATA_SIZE];
 #endif
 char *mem_name[3] = {"Static","Heap","Stack"};
+/* Function: main
+	Main entry routine for the benchmark.
+	This function is responsible for the following steps:
 
+	1 - Initialize input seeds from a source that cannot be determined at compile time.
+	2 - Initialize memory block for use.
+	3 - Run and time the benchmark.
+	4 - Report results, testing the validity of the output if the seeds are known.
 
+	Arguments:
+	1 - first seed  : Any value
+	2 - second seed : Must be identical to first for iterations to be identical
+	3 - third seed  : Any value, should be at least an order of magnitude less then the input size, but bigger then 32.
+	4 - Iterations  : Special, if set to 0, iterations will be automatically determined such that the benchmark will run between 10 to 100 secs
 
+*/
 
 #if MAIN_HAS_NOARGC
 MAIN_RETURN_TYPE main(void) {
@@ -78,7 +100,9 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 #if (MEM_METHOD==MEM_STACK)
 	ee_u8 stack_memblock[TOTAL_DATA_SIZE*MULTITHREAD];
 #endif
+	/* first call any initializations needed */
 	portable_init(&(results[0].port), &argc, argv);
+	/* First some checks to make sure benchmark will run ok */
 	if (sizeof(struct list_head_s)>128) {
 		ee_printf("list_head structure too big for comparable data!\n");
 		return MAIN_RETURN_VAL;
@@ -91,15 +115,16 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 	results[0].iterations=1;
 #endif
 	results[0].execs=get_seed_32(5);
-	if (results[0].execs==0) {
+	if (results[0].execs==0) { /* if not supplied, execute all algorithms */
 		results[0].execs=ALL_ALGORITHMS_MASK;
 	}
-	if ((results[0].seed1==0) && (results[0].seed2==0) && (results[0].seed3==0)) {
+		/* put in some default values based on one seed only for easy testing */
+	if ((results[0].seed1==0) && (results[0].seed2==0) && (results[0].seed3==0)) { /* validation run */
 		results[0].seed1=0;
 		results[0].seed2=0;
 		results[0].seed3=0x66;
 	}
-	if ((results[0].seed1==1) && (results[0].seed2==0) && (results[0].seed3==0)) {
+	if ((results[0].seed1==1) && (results[0].seed2==0) && (results[0].seed3==0)) { /* perfromance run */
 		results[0].seed1=0x3415;
 		results[0].seed2=0x3415;
 		results[0].seed3=0x66;
@@ -138,12 +163,15 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 #else
 #error "Please define a way to initialize a memory block."
 #endif
+	/* Data init */ 
+	/* Find out how space much we have based on number of algorithms */
 	for (i=0; i<NUM_ALGORITHMS; i++) {
 		if ((1<<(ee_u32)i) & results[0].execs)
 			num_algorithms++;
 	}
 	for (i=0 ; i<MULTITHREAD; i++) 
 		results[i].size=results[i].size/num_algorithms;
+	/* Assign pointers */
 	for (i=0; i<NUM_ALGORITHMS; i++) {
 		ee_u32 ctx;
 		if ((1<<(ee_u32)i) & results[0].execs) {
@@ -152,6 +180,7 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 			j++;
 		}
 	}
+	/* call inits */
 	for (i=0 ; i<MULTITHREAD; i++) {
 		if (results[i].execs & ID_LIST) {
 			results[i].list=core_list_init(results[0].size,results[i].memblock[1],results[i].seed1);
@@ -164,6 +193,7 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 		}
 	}
 	
+	/* automatically determine number of iterations if not set */
 	if (results[0].iterations==0) { 
 		secs_ret secs_passed=0;
 		ee_u32 divisor;
@@ -175,11 +205,13 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 			stop_time();
 			secs_passed=time_in_secs(get_time());
 		}
+		/* now we know it executes for at least 1 sec, set actual run time at about 10 secs */
 		divisor=(ee_u32)secs_passed;
-		if (divisor==0)
+		if (divisor==0) /* some machines cast float to int as 0 since this conversion is not defined by ANSI, but we know at least one second passed */
 			divisor=1;
 		results[0].iterations*=1+10/divisor;
 	}
+	/* perform actual benchmark */
 	start_time();
 #if (MULTITHREAD>1)
 	if (default_num_contexts>MULTITHREAD) {
@@ -198,29 +230,30 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 #endif
 	stop_time();
 	total_time=get_time();
+	/* get a function of the input to report */
 	seedcrc=crc16(results[0].seed1,seedcrc);
 	seedcrc=crc16(results[0].seed2,seedcrc);
 	seedcrc=crc16(results[0].seed3,seedcrc);
 	seedcrc=crc16(results[0].size,seedcrc);
 	
-	switch (seedcrc) {
-		case 0x8a02:
+	switch (seedcrc) { /* test known output for common seeds */
+		case 0x8a02: /* seed1=0, seed2=0, seed3=0x66, size 2000 per algorithm */
 			known_id=0;
 			ee_printf("6k performance run parameters for coremark.\n");
 			break;
-		case 0x7b05:
+		case 0x7b05: /*  seed1=0x3415, seed2=0x3415, seed3=0x66, size 2000 per algorithm */
 			known_id=1;
 			ee_printf("6k validation run parameters for coremark.\n");
 			break;
-		case 0x4eaf:
+		case 0x4eaf: /* seed1=0x8, seed2=0x8, seed3=0x8, size 400 per algorithm */
 			known_id=2;
 			ee_printf("Profile generation run parameters for coremark.\n");
 			break;
-		case 0xe9f5:
+		case 0xe9f5: /* seed1=0, seed2=0, seed3=0x66, size 666 per algorithm */
 			known_id=3;
 			ee_printf("2K performance run parameters for coremark.\n");
 			break;
-		case 0x18f2:
+		case 0x18f2: /*  seed1=0x3415, seed2=0x3415, seed3=0x66, size 666 per algorithm */
 			known_id=4;
 			ee_printf("2K validation run parameters for coremark.\n");
 			break;
@@ -250,6 +283,7 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 		}
 	}
 	total_errors+=check_data_types();
+	/* and report results */
 	ee_printf("CoreMark Size    : %lu\n", (long unsigned) results[0].size);
 	ee_printf("Total ticks      : %lu\n", (long unsigned) total_time);
 #if HAS_FLOAT
@@ -273,6 +307,7 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 	ee_printf("Parallel %s : %d\n",PARALLEL_METHOD,default_num_contexts);
 #endif
 	ee_printf("Memory location  : %s\n",MEM_LOCATION);
+	/* output for verification */
 	ee_printf("seedcrc          : 0x%04x\n",seedcrc);
 	if (results[0].execs & ID_LIST)
 		for (i=0 ; i<default_num_contexts; i++) 
@@ -312,6 +347,7 @@ MAIN_RETURN_TYPE main(int argc, char *argv[]) {
 	for (i=0 ; i<MULTITHREAD; i++) 
 		portable_free(results[i].memblock[0]);
 #endif
+	/* And last call any target specific code for finalizing */
 	portable_fini(&(results[0].port));
 
 	return MAIN_RETURN_VAL;	

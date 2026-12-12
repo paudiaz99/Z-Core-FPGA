@@ -1,0 +1,28 @@
+/build/
+/sources/
+/logs/
+__pycache__/
+*.pyc
+*.vcd
+*.o
+*.elf
+*.bin
+*.hex
+*.sof
+*.vvp
+*.wad
+
+# Local build outputs
+/userspace/out/
+/sim-trace.log
+
+# Local working notes
+/HANDOFF.md
+/HANDOF.md
+/POKEMON-OLED-HANDOFF.md
+/poke-profile-dma-*.txt
+/docs/profiling/
+/docs/repositories.md
+/docs/repository-status.json
+/docs/source-audit.json
+/docs/touchscreen-plan.md

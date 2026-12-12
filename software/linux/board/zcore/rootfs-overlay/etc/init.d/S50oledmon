@@ -1,0 +1,30 @@
+#!/bin/sh
+# The daemon retries an absent panel itself. Keep explicit stop/start control
+# so diagnostics can own the bus without a supervisor restarting underneath.
+export PATH="/sbin:/usr/sbin:/bin:/usr/bin:$PATH"
+[ -x /usr/bin/oledmon ] || exit 0
+case "${1:-start}" in
+  start)
+    if command -v start-stop-daemon >/dev/null 2>&1; then
+      start-stop-daemon -S -b -m -p /var/run/oledmon.pid -x /usr/bin/oledmon \
+        </dev/null >/dev/null 2>&1
+    else
+      /usr/bin/oledmon </dev/null >/dev/null 2>&1 &
+      echo $! > /var/run/oledmon.pid
+    fi
+    ;;
+  stop)
+    if command -v start-stop-daemon >/dev/null 2>&1; then
+      start-stop-daemon -K -p /var/run/oledmon.pid >/dev/null 2>&1
+    elif [ -f /var/run/oledmon.pid ]; then
+      kill "$(cat /var/run/oledmon.pid)" >/dev/null 2>&1
+    fi
+    rm -f /var/run/oledmon.pid
+    ;;
+  restart)
+    "$0" stop
+    "$0" start
+    ;;
+  *) echo "Usage: $0 {start|stop|restart}" >&2; exit 1 ;;
+esac
+exit 0

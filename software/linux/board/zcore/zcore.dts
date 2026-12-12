@@ -13,6 +13,7 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 		ranges;
+		/* Upload shim and external DTB, outside the kernel allocation. */
 		boot@13fe0000 { reg = <0x13fe0000 0x00020000>; no-map; };
 	};
 	cpus {
@@ -24,9 +25,10 @@
 			compatible = "zcore,z-core", "riscv";
 			reg = <0>;
 			status = "okay";
-			riscv,isa = "rv32ima_zicsr_zifencei";
+			/* Target contract: requires the hardware changes in docs/hardware.md. */
+			riscv,isa = "rv32imac_zicsr_zifencei";
 			riscv,isa-base = "rv32i";
-			riscv,isa-extensions = "i", "m", "a", "zicsr", "zifencei";
+			riscv,isa-extensions = "i", "m", "a", "c", "zicsr", "zifencei";
 			clock-frequency = <50000000>;
 			intc: interrupt-controller {
 				compatible = "riscv,cpu-intc";
@@ -51,6 +53,33 @@
 			compatible = "zcore,timer";
 			reg = <0x04002000 0x1000>;
 			interrupts-extended = <&intc 7>;
+		};
+		gpio@4001000 {
+			compatible = "zcore,gpio";
+			reg = <0x04001000 0x1000>;
+		};
+		lcd@4001010 {
+			compatible = "zcore,lcd-stream";
+			reg = <0x04001010 0x7f0>;
+		};
+		touch@4001800 {
+			compatible = "zcore,touch-adc";
+			reg = <0x04001800 0x20>;
+			/* Enable only after analog taps/buffers and a touch SOF are verified. */
+			status = "disabled";
+			zcore,rail-code = <2703>;
+			zcore,contact-threshold = <32>;
+			/* Landscape LCD: panel electrodes run along the opposite axes. */
+			touchscreen-swapped-x-y;
+			/*
+			 * Raw-axis calibration from 4 full-panel corners (2026-11-07,
+			 * logs/reboot/touch-bringup-20261107/calibration-*.log). Raw X
+			 * spans LCD top->bottom, raw Y spans LCD left->right; size = max + 1.
+			 */
+			touchscreen-min-x = <499>;
+			touchscreen-size-x = <2375>;
+			touchscreen-min-y = <363>;
+			touchscreen-size-y = <2470>;
 		};
 		vga@4003000 {
 			compatible = "zcore,vga";

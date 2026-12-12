@@ -34,7 +34,7 @@
 #endif
 
 #ifndef STREAM_ARRAY_SIZE
-#define STREAM_ARRAY_SIZE 500000
+#define STREAM_ARRAY_SIZE 500000     /* ~6 MB total: well past the 16 KB D-cache */
 #endif
 
 #ifndef NTIMES
@@ -58,11 +58,12 @@ static uint64_t times[4][NTIMES];
 
 static const char *label[4] = { "Copy:  ", "Scale: ", "Add:   ", "Triad: " };
 
+/* Bytes moved per kernel pass, matching STREAM's accounting. */
 static const unsigned long bytes_per[4] = {
-    2UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE,
-    2UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE,
-    3UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE,
-    3UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE
+    2UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE, /* Copy  */
+    2UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE, /* Scale */
+    3UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE, /* Add   */
+    3UL * sizeof(STREAM_TYPE) * STREAM_ARRAY_SIZE  /* Triad */
 };
 
 static void print_banner(void)
@@ -86,15 +87,17 @@ int main(void)
     int k;
     STREAM_TYPE scalar = SCALAR;
 
-    uart_set_baud(27);
+    uart_set_baud(27); /* 50 MHz / (16*27) ~ 115200 baud, matches bootloader */
 
     print_banner();
 
+    /* ---- Initialise arrays (STREAM convention: a=2, b=2, c=0) ---- */
     for (j = 0; j < N; j++) { a[j] = 1; b[j] = 2; c[j] = 0; }
     for (j = 0; j < N; j++) { a[j] = 2 * a[j]; }
 
     uprintf("Running %u iterations of Copy/Scale/Add/Triad...\r\n\r\n", (unsigned)NTIMES);
 
+    /* ---- Timed kernels ---- */
     for (k = 0; k < NTIMES; k++) {
         uint64_t t;
 
@@ -115,6 +118,7 @@ int main(void)
         times[3][k] = cycles64() - t;
     }
 
+    /* ---- Best (min) and average cycles per kernel, skipping iteration 0 ---- */
     uprintf("Function   Best MB/s    Best (us)     Avg (us)\r\n");
     for (int f = 0; f < 4; f++) {
         uint64_t best = times[f][1];
@@ -125,6 +129,7 @@ int main(void)
         }
         uint64_t avg = sum / (NTIMES - 1);
 
+        /* MB/s = bytes / (cycles / CPU_HZ) / 1e6, in fixed point (2 dp). */
         uint64_t bps = (uint64_t)bytes_per[f] * CPU_HZ / best;
         uint32_t mb_whole = (uint32_t)(bps / 1000000ULL);
         uint32_t mb_frac  = (uint32_t)((bps % 1000000ULL) / 10000ULL);
@@ -135,6 +140,9 @@ int main(void)
                 (unsigned long long)cycles_to_us(avg));
     }
 
+    /* ---- Validation: replay the recurrence on scalars and compare ----
+       Compiled with -fwrapv so integer overflow is well-defined and the
+       expected values wrap identically to the array computation. */
     {
         STREAM_TYPE aj = 1, bj = 2, cj = 0;
         unsigned long errs = 0;

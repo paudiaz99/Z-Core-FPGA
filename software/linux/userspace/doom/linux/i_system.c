@@ -30,12 +30,15 @@
 #include <unistd.h>
 
 
+/* 50 MHz / 35 Hz = 1,428,571 timer ticks per DOOM tic */
 #define TICKS_PER_TIC  1428571
 
 
 void
 I_Init(void)
 {
+	/* Enable timer: bit 0 = enable, bit 1 = auto-reload */
+	/* Linux owns the timer. */
 }
 
 
@@ -43,6 +46,11 @@ byte *
 I_ZoneBase(int *size)
 {
 	byte *zone;
+	/* no-MMU malloc needs contiguous physical memory. A 12 MiB zone
+	 * requires an order-12 (16 MiB) block even with plenty of free RAM.
+	 * Leave room for allocator overhead below the 8/4 MiB boundaries.
+	 * DOOM can discard purgeable caches when using the smaller zone.
+	 */
 	*size = 6 * 1024 * 1024;
 	zone = (byte *)malloc(*size);
 	if (!zone) {
@@ -57,6 +65,7 @@ I_ZoneBase(int *size)
 }
 
 
+/* Linux monotonic time, converted to DOOM's 35 Hz game tics. */
 int I_GetTime(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC,&t);
@@ -94,6 +103,7 @@ static void I_GetRemoteEvent(void) {
 void
 I_StartFrame(void)
 {
+	/* Nothing to do */
 }
 
 void
@@ -136,6 +146,7 @@ I_Tactile
   int off,
   int total )
 {
+	// UNUSED.
 	on = off = total = 0;
 }
 
@@ -145,6 +156,7 @@ I_Error(char *error, ...)
 {
 	va_list	argptr;
 
+	// Message first.
 	va_start (argptr,error);
 	fprintf (stderr, "Error: ");
 	vfprintf (stderr,error,argptr);
@@ -153,6 +165,7 @@ I_Error(char *error, ...)
 
 	fflush( stderr );
 
+	// Shutdown. Here might be other errors.
 	if (demorecording)
 		G_CheckDemoStatus();
 

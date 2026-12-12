@@ -133,7 +133,7 @@ base_initialize(iter_t iterations, void* cookie)
 	size_t *lines;
 	size_t *words;
 	struct mem_state* state = (struct mem_state*)cookie;
-	register char *p = 0  ;
+	register char *p = 0 /* lint */;
 
 	if (iterations) return;
 
@@ -176,6 +176,14 @@ testing is %llu bytes, please choose smaller memory size for testing\n ", state-
 	mem_reset();
 }
 
+/*
+ * Create a circular list of pointers using a simple striding
+ * algorithm.  
+ * 
+ * This access pattern corresponds to many array/matrix
+ * algorithms.  It should be easily and correctly predicted
+ * by any decent hardware prefetch algorithm.
+ */
 void
 stride_initialize(iter_t iterations, void* cookie)
 {
@@ -213,6 +221,19 @@ thrash_initialize(iter_t iterations, void* cookie)
 	if (!state->initialized) return;
 	addr = state->base;
 
+	/*
+	 * Create a circular list of pointers with a random access
+	 * pattern.
+	 *
+	 * This stream corresponds more closely to linked list
+	 * memory access patterns.  For large data structures each
+	 * access will likely cause both a cache miss and a TLB miss.
+	 * 
+	 * Access a different page each time.  This will eventually
+	 * cause a tlb miss each page.  It will also cause maximal
+	 * thrashing in the cache between the user data stream and
+	 * the page table entries.
+	 */
 	if (state->len % state->pagesize) {
 		state->nwords = state->len / state->line;
 		state->words = words_initialize(state->nwords, state->line);
@@ -246,6 +267,22 @@ thrash_initialize(iter_t iterations, void* cookie)
 	mem_reset();
 }
 
+/*
+ * mem_initialize
+ *
+ * Create a circular pointer chain that runs through memory.
+ *
+ * The chain threads through each cache line on a page before
+ * moving to the next page.  The order of cache line accesses
+ * is randomized to defeat cache prefetching algorithms.  In
+ * addition, the order of page accesses is randomized.  Finally,
+ * to reduce the impact of incorrect line-size estimates on
+ * machines with direct-mapped caches, we randomize which 
+ * word in the cache line is used to hold the pointer.
+ *
+ * It initializes state->width pointers to elements evenly
+ * spaced through the chain.
+ */
 void
 mem_initialize(iter_t iterations, void* cookie)
 {
@@ -255,7 +292,7 @@ mem_initialize(iter_t iterations, void* cookie)
 	size_t    *lines;
 	size_t    *words;
 	struct mem_state* state = (struct mem_state*)cookie;
-	register char *p = 0  ;
+	register char *p = 0 /* lint */;
 
 	if (iterations) return;
 
@@ -277,6 +314,7 @@ mem_initialize(iter_t iterations, void* cookie)
 		return;
 	}
 
+	/* setup the run through the pages */
 	l = 0;
 	for (i = 0; i < npages; ++i) {
 		for (j = 0; j < nlines - 1 && l < npointers - 1; ++j, ++l) {
@@ -303,12 +341,20 @@ mem_initialize(iter_t iterations, void* cookie)
 			p + pages[0] + lines[0] + words[nw];
 	}
 
+	/* now, run through the chain once to clear the cache */
 	mem_reset();
 	(*mem_benchmarks[state->width-1])((nwords * npointers + 100) / 100, state);
 
 	state->initialized = 1;
 }
 
+/*
+ * line_initialize
+ *
+ * This is very similar to mem_initialize, except that we always use
+ * the first element of the cache line to hold the pointer.
+ *
+ */
 void
 line_initialize(iter_t iterations, void* cookie)
 {
@@ -317,7 +363,7 @@ line_initialize(iter_t iterations, void* cookie)
 	size_t    *pages;
 	size_t    *lines;
 	struct mem_state* state = (struct mem_state*)cookie;
-	register char *p = 0  ;
+	register char *p = 0 /* lint */;
 
 	if (iterations) return;
 
@@ -336,23 +382,45 @@ line_initialize(iter_t iterations, void* cookie)
 	if (state->addr == NULL || lines == NULL || pages == NULL)
 		return;
 
+	/* new setup runs through the lines */
 	for (i = 0; i < npages; ++i) {
+		/* sequence through the first word of each line */
 		for (j = 0; j < nlines - 1; ++j) {
 			*(char**)(p + pages[i] + lines[j]) = 
 				p + pages[i] + lines[j+1];
 		}
 
+		/* jump to the fist word of the first line on next page */
 		*(char**)(p + pages[i] + lines[j]) = 
 			p + pages[(i < npages-1) ? i+1 : 0] + lines[0];
 	}
 	state->p[0] = p + pages[0] + lines[0];
 
+	/* now, run through the chain once to clear the cache */
 	mem_reset();
 	mem_benchmark_0((nlines * npages + 100) / 100, state);
 
 	state->initialized = 1;
 }
 
+/*
+ * tlb_initialize
+ *
+ * Build a pointer chain which accesses one word per page, for a total
+ * of (line * pages) bytes of data loaded into cache.  
+ *
+ * If the number of elements in the chain (== #pages) is larger than the
+ * number of pages addressed by the TLB, then each access should cause
+ * a TLB miss (certainly as the number of pages becomes much larger than
+ * the TLB-addressed space).
+ *
+ * In addition, if we arrange the chain properly, each word we access
+ * will be in the cache.
+ *
+ * This means that the average access time for each pointer dereference
+ * should be a cache hit plus a TLB miss.
+ *
+ */
 void
 tlb_initialize(iter_t iterations, void* cookie)
 {
@@ -362,7 +430,7 @@ tlb_initialize(iter_t iterations, void* cookie)
 	char **addr = NULL;
 	size_t    *lines = NULL;
 	struct mem_state* state = (struct mem_state*)cookie;
-	register char *p = 0  ;
+	register char *p = 0 /* lint */;
 
 	if (iterations) return;
 
@@ -393,6 +461,7 @@ tlb_initialize(iter_t iterations, void* cookie)
 		return;
 	}
 
+	/* first, layout the sequence of page accesses */
 	for (i = 0; i < npages; ++i) {
 		p = addr[i] = (char*)valloc(pagesize);
 		if (p == NULL) return;
@@ -405,6 +474,7 @@ tlb_initialize(iter_t iterations, void* cookie)
 		pages[i] = (char*)p;
 	}
 
+	/* randomize the page sequences (except for zeroth page) */
 	r = (rand() << 15) ^ rand();
 	for (i = npages - 2; i > 0; --i) {
 		char* l;
@@ -414,6 +484,7 @@ tlb_initialize(iter_t iterations, void* cookie)
 		pages[i + 1] = l;
 	}
 
+	/* now setup run through the pages */
 	for (i = 0; i < npages - 1; ++i) {
 		*(char**)(pages[i] + lines[i%nlines]) = 
 			pages[i+1] + lines[(i+1)%nlines];
@@ -421,12 +492,22 @@ tlb_initialize(iter_t iterations, void* cookie)
 	*(char**)(pages[i] + lines[i%nlines]) = pages[0] + lines[0];
 	state->p[0] = pages[0] + lines[0];
 
+	/* run through the chain once to clear the cache */
 	mem_reset();
 	mem_benchmark_0((npages + 100) / 100, state);
 
 	state->initialized = 1;
 }
 
+/*
+ * words_initialize
+ *
+ * This is supposed to create the order in which the words in a 
+ * "cache line" are used.  Since we rarely know the cache line
+ * size with any real reliability, we need to jump around so
+ * as to maximize the number of potential cache misses, and to
+ * minimize the possibility of re-using a cache line.
+ */
 size_t*
 words_initialize(size_t max, int scale)
 {
@@ -439,6 +520,7 @@ words_initialize(size_t max, int scale)
 	for (i = max>>1, nbits = 0; i != 0; i >>= 1, nbits++)
 		;
 	for (i = 0; i < max; ++i) {
+		/* now reverse the bits */
 		for (j = 0; j < nbits; j++) {
 			if (i & (1<<j)) {
 				words[i] |= (1<<(nbits-j-1));
@@ -460,6 +542,9 @@ line_find(size_t len, int warmup, int repetitions, struct mem_state* state)
 	big_jump = 0;
 	line = 0;
 
+	/*
+	fprintf(stderr, "line_find(%d, ...): entering\n", len);
+	/**/
 
 	state->width = 1;
 	state->line = sizeof(char*);
@@ -486,6 +571,9 @@ line_find(size_t len, int warmup, int repetitions, struct mem_state* state)
 		baseline = t;
 	}
 	mem_cleanup(0, state);
+	/*
+	fprintf(stderr, "line_find(%d, ...): returning %d\n", len, line);
+	/**/
 	return line;
 }
 
@@ -502,6 +590,7 @@ line_test(size_t line, int warmup, int repetitions, struct mem_state* state)
 	result_t *r, *r_save;
 
 
+	/* only visit a subset of the lines in each page */
 	if (nlines < state->nlines) {
 		p = state->base;
 		for (i = 0; i < npages - 1; ++i) {
@@ -518,6 +607,9 @@ line_test(size_t line, int warmup, int repetitions, struct mem_state* state)
 	p = first;
 	for (i = 0; i < repetitions; ++i) {
 		BENCH1(HUNDRED(p = *(char**)p;),0);
+		/*
+		fprintf(stderr, "%d\t%d\t%d\n", line, (int)gettime(), (int)get_n()); 
+		/**/
 		insertsort(gettime(), get_n(), r);
 	}
 	use_pointer(p);
@@ -526,7 +618,11 @@ line_test(size_t line, int warmup, int repetitions, struct mem_state* state)
 	set_results(r_save);
 	free(r);
 	
+	/*
+	fprintf(stderr, "%d\t%.5f\t%d\n", line, t, state->len); 
+	/**/
 
+	/* fixup full path again */
 	if (nlines < state->nlines) {
 		p = state->base;
 		for (i = 0; i < npages - 1; ++i) {
@@ -575,6 +671,11 @@ par_mem(size_t len, int warmup, int repetitions, struct mem_state* state)
 			size_t line = j * lines_per_chunk;
 			size_t word = (j * state->nwords) / (i + 1);
 
+			/*
+			if (state->len == 32768 && i == 7) {
+				fprintf(stderr, "\tj=%d, line=%d, word=%d, page=%d, _line=%d, _word=%d\n", j, line, word, line / lines_per_page, line % lines_per_page, word % state->nwords);
+			}
+			/**/
 			state->p[j] = state->base + 
 				state->pages[line / lines_per_page] + 
 				state->lines[line % lines_per_page] + 
@@ -588,6 +689,9 @@ par_mem(size_t len, int warmup, int repetitions, struct mem_state* state)
 		} else if (gettime() > 0) {
 			par = baseline;
 			par /= (double)gettime() / (double)((i + 1) * get_n());
+			/*
+			fprintf(stderr, "par_mem(%d): i=%d, p=%5.2f, l=%d, lpp=%d, lpc=%d, nl=%d, wpc=%d\n", len, i, par, state->line, state->pagesize / state->line, (len / state->line) / (i + 1), len / state->line, state->nwords / (i + 1));
+			/**/
 			if (par > max_par) {
 				max_par = par;
 			}

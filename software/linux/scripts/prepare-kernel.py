@@ -32,7 +32,8 @@ def main():
             '\tdepends on NONPORTABLE && ARCH_RV32I && RISCV_M_MODE && !SMP\n'
             '\tselect RISCV_INTC\n\tselect PERF_EVENTS\n\n'
             'config PAGE_OFFSET\n\thex\n\tdefault 0x10000000 if SOC_ZCORE\n')
-
+    # no-MMU bFLT images and DOOM's zone require contiguous allocations
+    # above the generic 4 MiB limit. Other RISC-V targets retain that limit.
     replace(k / "arch/riscv/Kconfig", 'config THREAD_SIZE_ORDER\n',
             'config ARCH_FORCE_MAX_ORDER\n\tint\n'
             '\tdefault 13 if SOC_ZCORE\n\tdefault 10\n\n'
@@ -47,6 +48,10 @@ def main():
         ("drivers/clocksource/Makefile", "obj-$(CONFIG_SOC_ZCORE) += timer-zcore.o"),
         ("drivers/perf/Makefile", "obj-$(CONFIG_SOC_ZCORE) += pmu-zcore.o"),
         ("drivers/misc/Makefile", "obj-$(CONFIG_SOC_ZCORE) += vga-zcore.o"),
+        ("drivers/misc/Makefile", "obj-$(CONFIG_SOC_ZCORE) += gpio-zcore.o"),
+        ("drivers/misc/Makefile", "obj-$(CONFIG_SOC_ZCORE) += lcd-zcore.o"),
+        ("drivers/misc/Makefile", "CFLAGS_lcd-zcore.o += -O2"),
+        ("drivers/input/touchscreen/Makefile", "obj-$(CONFIG_SOC_ZCORE) += touch-zcore.o"),
     ):
         path = k / relative
         text = path.read_text()
@@ -56,10 +61,21 @@ def main():
     shutil.copyfile(ROOT / "drivers/timer-zcore.c", k / "drivers/clocksource/timer-zcore.c")
     shutil.copyfile(ROOT / "drivers/pmu-zcore.c", k / "drivers/perf/pmu-zcore.c")
     shutil.copyfile(ROOT / "drivers/vga-zcore.c", k / "drivers/misc/vga-zcore.c")
+    shutil.copyfile(ROOT / "drivers/gpio-zcore.c", k / "drivers/misc/gpio-zcore.c")
+    shutil.copyfile(ROOT / "drivers/lcd-zcore-profile.h", k / "drivers/misc/lcd-zcore-profile.h")
+    shutil.copyfile(ROOT / "drivers/lcd-zcore-dma.h", k / "drivers/misc/lcd-zcore-dma.h")
+    shutil.copyfile(ROOT / "drivers/lcd-zcore-stream.h", k / "drivers/misc/lcd-zcore-stream.h")
+    shutil.copyfile(ROOT / "drivers/lcd-zcore.c", k / "drivers/misc/lcd-zcore.c")
+    shutil.copyfile(ROOT / "drivers/touch-zcore.c", k / "drivers/input/touchscreen/touch-zcore.c")
+    shutil.copyfile(ROOT / "board/zcore/zcore,touch-adc.yaml",
+                    k / "Documentation/devicetree/bindings/input/touchscreen/zcore,touch-adc.yaml")
+    shutil.copyfile(ROOT / "userspace/include/zcore_lcd.h", k / "drivers/misc/zcore_lcd.h")
+    cpu = k / 'arch/riscv/kernel/cpu.c'
+    cpu.write_text(cpu.read_text().replace('Z-Core RV32IMA\\n', 'Z-Core RV32IMAC\\n'))
     replace(k / 'arch/riscv/kernel/cpu.c',
             '\tseq_printf(m, "mvendorid\\t: 0x%lx\\n", ci->mvendorid);',
             '\tif (IS_ENABLED(CONFIG_SOC_ZCORE)) {\n'
-            '\t\tseq_puts(m, "vendor_id\\t: Z-Core\\nmodel name\\t: Z-Core RV32IMA\\n");\n'
+            '\t\tseq_puts(m, "vendor_id\\t: Z-Core\\nmodel name\\t: Z-Core RV32IMAC\\n");\n'
             '\t}\n\tseq_printf(m, "mvendorid\\t: 0x%lx\\n", ci->mvendorid);')
 
 if __name__ == "__main__":

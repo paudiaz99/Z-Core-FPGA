@@ -17,8 +17,19 @@ Original Author: Shay Gal-on
 */
 
 #include "coremark.h"
+/* Function: get_seed
+	Get a values that cannot be determined at compile time.
 
-
+	Since different embedded systems and compilers are used, 3 different methods are provided:
+	1 - Using a volatile variable. This method is only valid if the compiler is forced to generate code that
+	reads the value of a volatile variable from memory at run time. 
+	Please note, if using this method, you would need to modify core_portme.c to generate training profile.
+	2 - Command line arguments. This is the preferred method if command line arguments are supported.
+	3 - System function. If none of the first 2 methods is available on the platform,
+	a system function which is not a stub can be used.
+	
+	e.g. read the value on GPIO pins connected to switches, or invoke special simulator functions.
+*/
 #if (SEED_METHOD==SEED_VOLATILE)
 	extern volatile ee_s32 seed1_volatile;
 	extern volatile ee_s32 seed2_volatile;
@@ -62,6 +73,7 @@ ee_s32 parseval(char *valstring) {
 		hexmode=1;
 		valstring+=2;
 	}
+		/* first look for digits */
 	if (hexmode) {
 		while (((*valstring >= '0') && (*valstring <= '9')) || ((*valstring >= 'a') && (*valstring <= 'f'))) {
 			ee_s32 digit=*valstring-'0';
@@ -79,6 +91,7 @@ ee_s32 parseval(char *valstring) {
 			valstring++;
 		}
 	}
+	/* now add qualifiers */
 	if (*valstring=='K')
 		retval*=1024;
 	if (*valstring=='M')
@@ -95,6 +108,7 @@ ee_s32 get_seed_args(int i, int argc, char *argv[]) {
 }
 
 #elif (SEED_METHOD==SEED_FUNC)
+/* If using OS based function, you must define and implement the functions below in core_portme.h and core_portme.c ! */
 ee_s32 get_seed_32(int i) {
 	ee_s32 retval;
 	switch (i) {
@@ -121,7 +135,10 @@ ee_s32 get_seed_32(int i) {
 }
 #endif
 
+/* Function: crc*
+	Service functions to calculate 16b CRC code.
 
+*/
 ee_u16 crcu8(ee_u8 data, ee_u16 crc )
 {
 	ee_u8 i=0,x16=0,carry=0;

@@ -33,9 +33,14 @@ module z_core_branch_pred #(
     input branch_taken,
     input is_branch,
     input is_jump,
+    input spec_jump,
+    input is_call,
+    input is_return,
+    input [ADDR_WIDTH-1:0] return_addr_wr,
     input [ADDR_WIDTH-1:0] inst_addr_wr,
     input [ADDR_WIDTH-1:0] branch_target_wr,
     input [ADDR_WIDTH-1:0] inst_addr_rd,
+    input [ADDR_WIDTH-1:0] inst_addr_rd_next,
     input [GLOBAL_HISTORY_DEPTH-1:0] ghr_snapshot,
 
     output wire branch_taken_pred,
@@ -46,36 +51,86 @@ module z_core_branch_pred #(
 localparam STRONG_TAKEN = 3, WEAK_TAKEN = 2, WEAK_NOT_TAKEN = 1, STRONG_NOT_TAKEN = 0;
 localparam STRONG_GLOBAL_HISTORY = 3, WEAK_GLOBAL_HISTORY = 2, WEAK_LOCAL = 1, STRONG_LOCAL = 0;
 localparam BRANCH_TARGET_BUFF_ADDR_WIDTH = $clog2(TABLE_DEPTH);
-localparam BRANCH_TABLE_TAG_WIDTH = ADDR_WIDTH - 2 - BRANCH_TARGET_BUFF_ADDR_WIDTH;
+localparam BRANCH_TABLE_TAG_WIDTH = ADDR_WIDTH - 1 - BRANCH_TARGET_BUFF_ADDR_WIDTH;
+localparam BTB_W = (ADDR_WIDTH - 1) + BRANCH_TABLE_TAG_WIDTH + 2;
 integer i_btb, i_pht, i_ghr;
 
-wire is_branch_or_jump = is_branch || is_jump;
+reg                            u_taken, u_is_branch, u_is_jump, u_is_return;
+reg [ADDR_WIDTH-1:0]           u_inst_addr, u_target;
+reg [GLOBAL_HISTORY_DEPTH-1:0] u_ghr;
+
+always @(posedge clk) begin
+    if (~rstn) begin
+        u_is_branch <= 1'b0;
+        u_is_jump   <= 1'b0;
+    end else begin
+        u_is_branch <= is_branch;
+        u_is_jump   <= is_jump;
+    end
+    u_taken       <= branch_taken;
+    u_is_return   <= is_return;
+    u_inst_addr   <= inst_addr_wr;
+    u_target      <= branch_target_wr;
+    u_ghr         <= ghr_snapshot;
+end
+
+wire is_branch_or_jump = u_is_branch || u_is_jump;
 
 reg [GLOBAL_HISTORY_DEPTH-1:0] global_history_shift_reg;
 reg [1:0] tournament_state [TABLE_DEPTH-1:0];
-
-reg [ADDR_WIDTH-1:0] branch_target_buffer [TABLE_DEPTH-1:0];
-reg [BRANCH_TABLE_TAG_WIDTH-1:0] branch_table_tag [TABLE_DEPTH-1:0];
 reg [1:0] branch_history_table [TABLE_DEPTH-1:0];
-reg branch_table_valid [TABLE_DEPTH-1:0];
-reg branch_table_is_jump [TABLE_DEPTH-1:0];
+reg       branch_table_valid [TABLE_DEPTH-1:0];
 
-wire [BRANCH_TABLE_TAG_WIDTH-1:0] tag_wr = inst_addr_wr[ADDR_WIDTH-1:ADDR_WIDTH-BRANCH_TABLE_TAG_WIDTH];
-wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_wr_pc = inst_addr_wr[BRANCH_TARGET_BUFF_ADDR_WIDTH+1:2];
+reg [ADDR_WIDTH-1:0] return_address_stack [0:15];
+reg [3:0] ras_sp;
+reg [4:0] ras_count;
+wire [3:0] ras_top_index = ras_sp - 4'd1;
+wire [3:0] ras_next_index = ras_sp - 4'd2;
+wire ras_push = is_jump && is_call;
+wire ras_pop = is_jump && is_return;
+wire fwd_push = spec_jump && is_call;
+wire fwd_pop = spec_jump && is_return;
+
+wire ras_prediction_valid = fwd_push || (fwd_pop ? (ras_count > 5'd1) : (ras_count != 0));
+wire [ADDR_WIDTH-1:0] ras_prediction_target = fwd_push ? return_addr_wr :
+    (fwd_pop ? return_address_stack[ras_next_index] : return_address_stack[ras_top_index]);
+
+always @(posedge clk) begin
+    if (~rstn) begin
+        ras_sp <= 4'd0;
+        ras_count <= 5'd0;
+    end else if (ras_push) begin
+        if (ras_pop && ras_count != 0) begin
+            return_address_stack[ras_top_index] <= return_addr_wr;
+        end else begin
+            return_address_stack[ras_sp] <= return_addr_wr;
+            ras_sp <= ras_sp + 4'd1;
+            if (ras_count < 5'd16)
+                ras_count <= ras_count + 5'd1;
+        end
+    end else if (ras_pop && ras_count != 0) begin
+        ras_sp <= ras_sp - 4'd1;
+        ras_count <= ras_count - 5'd1;
+    end
+end
+
+wire [BRANCH_TABLE_TAG_WIDTH-1:0] tag_wr = u_inst_addr[ADDR_WIDTH-1:ADDR_WIDTH-BRANCH_TABLE_TAG_WIDTH];
+wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_wr_pc = u_inst_addr[BRANCH_TARGET_BUFF_ADDR_WIDTH:1];
 
 wire [BRANCH_TABLE_TAG_WIDTH-1:0] tag_rd = inst_addr_rd[ADDR_WIDTH-1:ADDR_WIDTH-BRANCH_TABLE_TAG_WIDTH];
-wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_rd_pc = inst_addr_rd[BRANCH_TARGET_BUFF_ADDR_WIDTH+1:2];
+wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_rd_pc = inst_addr_rd[BRANCH_TARGET_BUFF_ADDR_WIDTH:1];
+wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_rd_next = inst_addr_rd_next[BRANCH_TARGET_BUFF_ADDR_WIDTH:1];
 
 wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_local_wr  = addr_wr_pc;
-wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_global_wr = addr_wr_pc ^ ghr_snapshot;
+wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_global_wr = addr_wr_pc ^ u_ghr;
 wire [BRANCH_TARGET_BUFF_ADDR_WIDTH-1:0] addr_rd = tournament_state[addr_rd_pc][1]
                                                 ? (addr_rd_pc ^ global_history_shift_reg)
                                                 : addr_rd_pc;
 
 wire local_pred  = branch_history_table[addr_local_wr][1];
 wire global_pred = branch_history_table[addr_global_wr][1];
-wire local_ok    = (local_pred  == branch_taken);
-wire global_ok   = (global_pred == branch_taken);
+wire local_ok    = (local_pred  == u_taken);
+wire global_ok   = (global_pred == u_taken);
 
 function [1:0] pht_next;
     input [1:0] state;
@@ -119,23 +174,38 @@ function [1:0] tournament_next;
     end
 endfunction
 
-wire [1:0] next_state_local      = pht_next(branch_history_table[addr_local_wr], branch_taken);
-wire [1:0] next_state_global     = pht_next(branch_history_table[addr_global_wr], branch_taken);
+wire [1:0] next_state_local      = pht_next(branch_history_table[addr_local_wr], u_taken);
+wire [1:0] next_state_global     = pht_next(branch_history_table[addr_global_wr], u_taken);
 wire [1:0] next_state_tournament = tournament_next(tournament_state[addr_wr_pc], local_ok, global_ok);
+
+reg [BTB_W-1:0] btb_ram [0:TABLE_DEPTH-1];
+reg [BTB_W-1:0] btb_q;
+reg             btb_rdw_q;
+
+initial begin
+    for (i_btb = 0; i_btb < TABLE_DEPTH; i_btb = i_btb + 1)
+        btb_ram[i_btb] = {BTB_W{1'b0}};
+    btb_q = {BTB_W{1'b0}};
+end
+
+always @(posedge clk) begin
+    if (is_branch_or_jump)
+        btb_ram[addr_wr_pc] <= {u_target[ADDR_WIDTH-1:1], tag_wr, u_is_jump, u_is_jump && u_is_return};
+    btb_q     <= btb_ram[addr_rd_next];
+    btb_rdw_q <= is_branch_or_jump && (addr_wr_pc == addr_rd_next);
+end
+
+wire [ADDR_WIDTH-1:0]             btb_target    = {btb_q[BTB_W-1 -: ADDR_WIDTH-1], 1'b0};
+wire [BRANCH_TABLE_TAG_WIDTH-1:0] btb_tag       = btb_q[2 +: BRANCH_TABLE_TAG_WIDTH];
+wire                              btb_is_jump   = btb_q[1];
+wire                              btb_is_return = btb_q[0];
 
 always @(posedge clk) begin
     if (~rstn) begin
-        for (i_btb = 0; i_btb < TABLE_DEPTH; i_btb = i_btb + 1) begin
-            branch_target_buffer[i_btb] <= {ADDR_WIDTH{1'b0}};
-            branch_table_tag[i_btb]     <= {BRANCH_TABLE_TAG_WIDTH{1'b0}};
-            branch_table_valid[i_btb]   <= 1'b0;
-            branch_table_is_jump[i_btb] <= 1'b0;
-        end
+        for (i_btb = 0; i_btb < TABLE_DEPTH; i_btb = i_btb + 1)
+            branch_table_valid[i_btb] <= 1'b0;
     end else if (is_branch_or_jump) begin
-        branch_target_buffer[addr_wr_pc] <= branch_target_wr;
-        branch_table_tag[addr_wr_pc]     <= tag_wr;
-        branch_table_valid[addr_wr_pc]   <= 1'b1;
-        branch_table_is_jump[addr_wr_pc] <= is_jump;
+        branch_table_valid[addr_wr_pc] <= 1'b1;
     end
 end
 
@@ -146,8 +216,8 @@ always @(posedge clk) begin
             branch_history_table[i_pht] <= 2'b01;
             tournament_state[i_pht]     <= 2'b01;
         end
-    end else if (is_branch) begin
-        global_history_shift_reg[0]          <= branch_taken;
+    end else if (u_is_branch) begin
+        global_history_shift_reg[0]          <= u_taken;
         tournament_state[addr_wr_pc]         <= next_state_tournament;
         branch_history_table[addr_local_wr]  <= next_state_local;
         if (addr_global_wr != addr_local_wr)
@@ -157,10 +227,11 @@ always @(posedge clk) begin
     end
 end
 
-assign branch_taken_pred = branch_table_valid[addr_rd_pc]
-                        && (tag_rd == branch_table_tag[addr_rd_pc])
-                        && (branch_table_is_jump[addr_rd_pc] || branch_history_table[addr_rd][1]);
-assign branch_target_pred = branch_target_buffer[addr_rd_pc];
+wire btb_hit = branch_table_valid[addr_rd_pc] && !btb_rdw_q && (tag_rd == btb_tag);
+assign branch_taken_pred = btb_hit
+                        && (btb_is_jump || branch_history_table[addr_rd][1]);
+assign branch_target_pred = (btb_hit && btb_is_return && ras_prediction_valid)
+                          ? ras_prediction_target : btb_target;
 assign ghr_out = global_history_shift_reg;
 
 endmodule

@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 QUARTUS_SH ?= quartus_sh
 JOBS ?= 4
-.PHONY: help boot console fpga linux bootloader examples benchmarks test test-rtl sim-linux
+.PHONY: help boot console fpga linux bootloader examples benchmarks test test-rtl sim-linux lcd-test lcd-test-fast test-lcd
 help:
 	@echo 'boot        program output_files/Z-Core.sof and upload software/linux/build/images'
 	@echo 'console     connect to running Linux (Ctrl-] exits)'
@@ -13,6 +13,9 @@ help:
 	@echo 'test        run image/recovery/project checks without hardware'
 	@echo 'test-rtl    run CPU/cache regressions without hardware'
 	@echo 'sim-linux   boot software/linux/build/images in RTL simulation'
+	@echo 'lcd-test    build WPSH412 bare-metal demo (GPIO; see doc/LCD.md)'
+	@echo 'lcd-test-fast build the packed-FIFO LCD demo for accelerated hardware'
+	@echo 'test-lcd    validate LCD command/pixel stream and GPIO RTL without hardware'
 boot:
 	python3 scripts/reboot.py --reprogram
 console:
@@ -32,3 +35,10 @@ test-rtl:
 	python3 scripts/test-rtl.py
 sim-linux:
 	python3 scripts/sim-linux.py
+lcd-test:
+	$(MAKE) -C software/lcd_test
+test-lcd:
+	python3 scripts/test-lcd.py
+
+lcd-test-fast:
+	$(MAKE) -C software/lcd_test ACCEL=1 OUT=../../build/lcd-accel

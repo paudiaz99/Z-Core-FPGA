@@ -7,4 +7,4 @@ void	nano_quartile(uint64 n);
 void	print_mem(char* addr, size_t size, size_t line);
 void	check_mem(char* addr, size_t size);
 
-#endif
+#endif /* _LIB_DEBUG_H */

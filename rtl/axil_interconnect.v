@@ -22,78 +22,61 @@ THE SOFTWARE.
 
 */
 
-// Language: Verilog 2001
-
-/*
- * AXI4 lite interconnect
- */
 module axil_interconnect #
 (
-    // Number of AXI inputs (slave interfaces)
     parameter S_COUNT = 4,
-    // Number of AXI outputs (master interfaces)
     parameter M_COUNT = 4,
-    // Width of data bus in bits
     parameter DATA_WIDTH = 32,
-    // Width of address bus in bits
     parameter ADDR_WIDTH = 32,
-    // Width of wstrb (width of data bus in words)
     parameter STRB_WIDTH = (DATA_WIDTH/8),
-    // Number of regions per master interface
     parameter M_REGIONS = 1,
-    // Master interface base addresses
-    // M_COUNT concatenated fields of M_REGIONS concatenated fields of ADDR_WIDTH bits
-    // set to zero for default addressing based on M_ADDR_WIDTH
     parameter M_BASE_ADDR = 0,
-    // Master interface address widths
-    // M_COUNT concatenated fields of M_REGIONS concatenated fields of 32 bits
     parameter M_ADDR_WIDTH = {M_COUNT{{M_REGIONS{32'd24}}}},
-    // Read connections between interfaces
-    // M_COUNT concatenated fields of S_COUNT bits
     parameter M_CONNECT_READ = {M_COUNT{{S_COUNT{1'b1}}}},
-    // Write connections between interfaces
-    // M_COUNT concatenated fields of S_COUNT bits
     parameter M_CONNECT_WRITE = {M_COUNT{{S_COUNT{1'b1}}}},
-    // Secure master (fail operations based on awprot/arprot)
-    // M_COUNT bits
-    parameter M_SECURE = {M_COUNT{1'b0}}
+    parameter M_SECURE = {M_COUNT{1'b0}},
+    parameter ID_WIDTH = 3
 )
 (
     input  wire                           clk,
     input  wire                           rst,
 
-    /*
-     * AXI lite slave interfaces
-     */
+    input  wire [S_COUNT*ID_WIDTH-1:0]    s_axil_awid,
     input  wire [S_COUNT*ADDR_WIDTH-1:0]  s_axil_awaddr,
     input  wire [S_COUNT*3-1:0]           s_axil_awprot,
+    input  wire [S_COUNT*8-1:0]           s_axil_awlen,
     input  wire [S_COUNT-1:0]             s_axil_awvalid,
     output wire [S_COUNT-1:0]             s_axil_awready,
     input  wire [S_COUNT*DATA_WIDTH-1:0]  s_axil_wdata,
     input  wire [S_COUNT*STRB_WIDTH-1:0]  s_axil_wstrb,
+    input  wire [S_COUNT-1:0]             s_axil_wlast,
     input  wire [S_COUNT-1:0]             s_axil_wvalid,
     output wire [S_COUNT-1:0]             s_axil_wready,
+    output wire [S_COUNT*ID_WIDTH-1:0]    s_axil_bid,
     output wire [S_COUNT*2-1:0]           s_axil_bresp,
     output wire [S_COUNT-1:0]             s_axil_bvalid,
     input  wire [S_COUNT-1:0]             s_axil_bready,
+    input  wire [S_COUNT*ID_WIDTH-1:0]    s_axil_arid,
     input  wire [S_COUNT*ADDR_WIDTH-1:0]  s_axil_araddr,
     input  wire [S_COUNT*3-1:0]           s_axil_arprot,
+    input  wire [S_COUNT*8-1:0]           s_axil_arlen,
     input  wire [S_COUNT-1:0]             s_axil_arvalid,
     output wire [S_COUNT-1:0]             s_axil_arready,
+    output wire [S_COUNT*ID_WIDTH-1:0]    s_axil_rid,
     output wire [S_COUNT*DATA_WIDTH-1:0]  s_axil_rdata,
     output wire [S_COUNT*2-1:0]           s_axil_rresp,
+    output wire [S_COUNT-1:0]             s_axil_rlast,
     output wire [S_COUNT-1:0]             s_axil_rvalid,
     input  wire [S_COUNT-1:0]             s_axil_rready,
 
-    /*
-     * AXI lite master interfaces
-     */
     output wire [M_COUNT*ADDR_WIDTH-1:0]  m_axil_awaddr,
     output wire [M_COUNT*3-1:0]           m_axil_awprot,
+    output wire [M_COUNT*8-1:0]           m_axil_awlen,
     output wire [M_COUNT-1:0]             m_axil_awvalid,
     input  wire [M_COUNT-1:0]             m_axil_awready,
     output wire [M_COUNT*DATA_WIDTH-1:0]  m_axil_wdata,
     output wire [M_COUNT*STRB_WIDTH-1:0]  m_axil_wstrb,
+    output wire [M_COUNT-1:0]             m_axil_wlast,
     output wire [M_COUNT-1:0]             m_axil_wvalid,
     input  wire [M_COUNT-1:0]             m_axil_wready,
     input  wire [M_COUNT*2-1:0]           m_axil_bresp,
@@ -101,6 +84,7 @@ module axil_interconnect #
     output wire [M_COUNT-1:0]             m_axil_bready,
     output wire [M_COUNT*ADDR_WIDTH-1:0]  m_axil_araddr,
     output wire [M_COUNT*3-1:0]           m_axil_arprot,
+    output wire [M_COUNT*8-1:0]           m_axil_arlen,
     output wire [M_COUNT-1:0]             m_axil_arvalid,
     input  wire [M_COUNT-1:0]             m_axil_arready,
     input  wire [M_COUNT*DATA_WIDTH-1:0]  m_axil_rdata,
@@ -112,7 +96,6 @@ module axil_interconnect #
 parameter CL_S_COUNT = $clog2(S_COUNT);
 parameter CL_M_COUNT = $clog2(M_COUNT);
 
-// default address computation
 function [M_COUNT*M_REGIONS*ADDR_WIDTH-1:0] calcBaseAddrs(input [31:0] dummy);
     integer i;
     reg [ADDR_WIDTH-1:0] base;
@@ -128,10 +111,10 @@ function [M_COUNT*M_REGIONS*ADDR_WIDTH-1:0] calcBaseAddrs(input [31:0] dummy);
             size = mask + 1;
             if (width > 0) begin
                 if ((base & mask) != 0) begin
-                   base = base + size - (base & mask); // align
+                   base = base + size - (base & mask);
                 end
                 calcBaseAddrs[i * ADDR_WIDTH +: ADDR_WIDTH] = base;
-                base = base + size; // increment
+                base = base + size;
             end
         end
     end
@@ -141,7 +124,6 @@ parameter M_BASE_ADDR_INT = M_BASE_ADDR ? M_BASE_ADDR : calcBaseAddrs(0);
 
 integer i, j;
 
-// check configuration
 initial begin
     for (i = 0; i < M_COUNT*M_REGIONS; i = i + 1) begin
         if (M_ADDR_WIDTH[i*32 +: 32] && (M_ADDR_WIDTH[i*32 +: 32] < $clog2(STRB_WIDTH) || M_ADDR_WIDTH[i*32 +: 32] > ADDR_WIDTH)) begin
@@ -206,353 +188,222 @@ initial begin
     end
 end
 
-localparam [2:0]
-    STATE_IDLE = 3'd0,
-    STATE_DECODE = 3'd1,
-    STATE_WRITE = 3'd2,
-    STATE_WRITE_RESP = 3'd3,
-    STATE_WRITE_DROP = 3'd4,
-    STATE_READ = 3'd5,
-    STATE_WAIT_IDLE = 3'd6;
+localparam CL_M = (M_COUNT > 1) ? $clog2(M_COUNT) : 1;
+localparam MAX_RD = 4;
 
-reg [2:0] state_reg = STATE_IDLE, state_next;
+initial begin
+    if (S_COUNT != 1) begin
+        $error("Error: axil_interconnect supports one master (instance %m)");
+        $finish;
+    end
+end
 
-reg match;
+function [CL_M:0] decode;
+    input [ADDR_WIDTH-1:0] addr;
+    input [2:0] prot;
+    input is_read;
+    integer di, dj;
+    reg found;
+    reg [CL_M-1:0] idx;
+    begin
+        found = 1'b0;
+        idx = {CL_M{1'b0}};
+        for (di = 0; di < M_COUNT; di = di + 1) begin
+            for (dj = 0; dj < M_REGIONS; dj = dj + 1) begin
+                if (M_ADDR_WIDTH[(di*M_REGIONS+dj)*32 +: 32] && (!M_SECURE[di] || !prot[1]) &&
+                    ((is_read ? M_CONNECT_READ : M_CONNECT_WRITE) & (1 << (di*S_COUNT))) &&
+                    (addr >> M_ADDR_WIDTH[(di*M_REGIONS+dj)*32 +: 32]) ==
+                    (M_BASE_ADDR_INT[(di*M_REGIONS+dj)*ADDR_WIDTH +: ADDR_WIDTH] >> M_ADDR_WIDTH[(di*M_REGIONS+dj)*32 +: 32])) begin
+                    idx = di;
+                    found = 1'b1;
+                end
+            end
+        end
+        decode = {found, idx};
+    end
+endfunction
 
-reg [CL_M_COUNT-1:0] m_select_reg = 2'd0, m_select_next;
-reg [ADDR_WIDTH-1:0] axil_addr_reg = {ADDR_WIDTH{1'b0}}, axil_addr_next;
-reg axil_addr_valid_reg = 1'b0, axil_addr_valid_next;
-reg [2:0] axil_prot_reg = 3'b000, axil_prot_next;
-reg [DATA_WIDTH-1:0] axil_data_reg = {DATA_WIDTH{1'b0}}, axil_data_next;
-reg [STRB_WIDTH-1:0] axil_wstrb_reg = {STRB_WIDTH{1'b0}}, axil_wstrb_next;
-reg [1:0] axil_resp_reg = 2'b00, axil_resp_next;
+reg                  ar_pend;
+reg [CL_M-1:0]       ar_sel;
+reg [ADDR_WIDTH-1:0] ar_addr;
+reg [2:0]            ar_prot;
+reg [7:0]            ar_len;
+reg [CL_M-1:0]       rd_sel;
+reg [2:0]            rd_out;
+reg [7:0]            len_q [0:MAX_RD-1];
+reg [ID_WIDTH-1:0]   id_q  [0:MAX_RD-1];
+reg [1:0]            len_wr, len_rd;
+reg [7:0]            rd_beat;
+reg                  rd_err;
+reg [7:0]            rd_err_left;
+reg [ID_WIDTH-1:0]   rd_err_id;
 
-reg [S_COUNT-1:0] s_axil_awready_reg = 0, s_axil_awready_next;
-reg [S_COUNT-1:0] s_axil_wready_reg = 0, s_axil_wready_next;
-reg [S_COUNT-1:0] s_axil_bvalid_reg = 0, s_axil_bvalid_next;
-reg [S_COUNT-1:0] s_axil_arready_reg = 0, s_axil_arready_next;
-reg [S_COUNT-1:0] s_axil_rvalid_reg = 0, s_axil_rvalid_next;
+wire                 wr_act_w;
+wire [CL_M:0]        ar_dec   = decode(s_axil_araddr[ADDR_WIDTH-1:0], s_axil_arprot[2:0], 1'b1);
+wire                 ar_match = ar_dec[CL_M];
+wire [CL_M-1:0]      ar_idx   = ar_dec[CL_M-1:0];
+wire                 ar_ok    = !wr_act_w && !ar_pend && !rd_err &&
+                                (ar_match ? (rd_out == 0 || (ar_idx == rd_sel && rd_out < MAX_RD))
+                                          : (rd_out == 0));
+wire                 ar_fire  = s_axil_arvalid[0] && ar_ok;
 
-reg [M_COUNT-1:0] m_axil_awvalid_reg = 0, m_axil_awvalid_next;
-reg [M_COUNT-1:0] m_axil_wvalid_reg = 0, m_axil_wvalid_next;
-reg [M_COUNT-1:0] m_axil_bready_reg = 0, m_axil_bready_next;
-reg [M_COUNT-1:0] m_axil_arvalid_reg = 0, m_axil_arvalid_next;
-reg [M_COUNT-1:0] m_axil_rready_reg = 0, m_axil_rready_next;
+wire                 r_valid_m = (rd_out != 0) && m_axil_rvalid[rd_sel];
+wire                 r_last_m  = (rd_beat == len_q[len_rd]);
+wire                 r_fire_m  = !rd_err && r_valid_m && s_axil_rready[0];
+wire                 r_done_m  = r_fire_m && r_last_m;
 
-assign s_axil_awready = s_axil_awready_reg;
-assign s_axil_wready = s_axil_wready_reg;
-assign s_axil_bresp = {S_COUNT{axil_resp_reg}};
-assign s_axil_bvalid = s_axil_bvalid_reg;
-assign s_axil_arready = s_axil_arready_reg;
-assign s_axil_rdata = {S_COUNT{axil_data_reg}};
-assign s_axil_rresp = {S_COUNT{axil_resp_reg}};
-assign s_axil_rvalid = s_axil_rvalid_reg;
+assign s_axil_arready = ar_ok;
+assign s_axil_rvalid  = rd_err || r_valid_m;
+assign s_axil_rdata   = rd_err ? {DATA_WIDTH{1'b0}} : m_axil_rdata[rd_sel*DATA_WIDTH +: DATA_WIDTH];
+assign s_axil_rresp   = rd_err ? 2'b11 : m_axil_rresp[rd_sel*2 +: 2];
+assign s_axil_rlast   = rd_err ? (rd_err_left == 8'd0) : r_last_m;
+assign s_axil_rid     = rd_err ? rd_err_id : id_q[len_rd];
 
-assign m_axil_awaddr = {M_COUNT{axil_addr_reg}};
-assign m_axil_awprot = {M_COUNT{axil_prot_reg}};
-assign m_axil_awvalid = m_axil_awvalid_reg;
-assign m_axil_wdata = {M_COUNT{axil_data_reg}};
-assign m_axil_wstrb = {M_COUNT{axil_wstrb_reg}};
-assign m_axil_wvalid = m_axil_wvalid_reg;
-assign m_axil_bready = m_axil_bready_reg;
-assign m_axil_araddr = {M_COUNT{axil_addr_reg}};
-assign m_axil_arprot = {M_COUNT{axil_prot_reg}};
-assign m_axil_arvalid = m_axil_arvalid_reg;
-assign m_axil_rready = m_axil_rready_reg;
-
-// slave side mux
-wire [(CL_S_COUNT > 0 ? CL_S_COUNT-1 : 0):0] s_select;
-
-wire [ADDR_WIDTH-1:0] current_s_axil_awaddr  = s_axil_awaddr[s_select*ADDR_WIDTH +: ADDR_WIDTH];
-wire [2:0]            current_s_axil_awprot  = s_axil_awprot[s_select*3 +: 3];
-wire                  current_s_axil_awvalid = s_axil_awvalid[s_select];
-wire                  current_s_axil_awready = s_axil_awready[s_select];
-wire [DATA_WIDTH-1:0] current_s_axil_wdata   = s_axil_wdata[s_select*DATA_WIDTH +: DATA_WIDTH];
-wire [STRB_WIDTH-1:0] current_s_axil_wstrb   = s_axil_wstrb[s_select*STRB_WIDTH +: STRB_WIDTH];
-wire                  current_s_axil_wvalid  = s_axil_wvalid[s_select];
-wire                  current_s_axil_wready  = s_axil_wready[s_select];
-wire [1:0]            current_s_axil_bresp   = s_axil_bresp[s_select*2 +: 2];
-wire                  current_s_axil_bvalid  = s_axil_bvalid[s_select];
-wire                  current_s_axil_bready  = s_axil_bready[s_select];
-wire [ADDR_WIDTH-1:0] current_s_axil_araddr  = s_axil_araddr[s_select*ADDR_WIDTH +: ADDR_WIDTH];
-wire [2:0]            current_s_axil_arprot  = s_axil_arprot[s_select*3 +: 3];
-wire                  current_s_axil_arvalid = s_axil_arvalid[s_select];
-wire                  current_s_axil_arready = s_axil_arready[s_select];
-wire [DATA_WIDTH-1:0] current_s_axil_rdata   = s_axil_rdata[s_select*DATA_WIDTH +: DATA_WIDTH];
-wire [1:0]            current_s_axil_rresp   = s_axil_rresp[s_select*2 +: 2];
-wire                  current_s_axil_rvalid  = s_axil_rvalid[s_select];
-wire                  current_s_axil_rready  = s_axil_rready[s_select];
-
-// master side mux
-wire [ADDR_WIDTH-1:0] current_m_axil_awaddr  = m_axil_awaddr[m_select_reg*ADDR_WIDTH +: ADDR_WIDTH];
-wire [2:0]            current_m_axil_awprot  = m_axil_awprot[m_select_reg*3 +: 3];
-wire                  current_m_axil_awvalid = m_axil_awvalid[m_select_reg];
-wire                  current_m_axil_awready = m_axil_awready[m_select_reg];
-wire [DATA_WIDTH-1:0] current_m_axil_wdata   = m_axil_wdata[m_select_reg*DATA_WIDTH +: DATA_WIDTH];
-wire [STRB_WIDTH-1:0] current_m_axil_wstrb   = m_axil_wstrb[m_select_reg*STRB_WIDTH +: STRB_WIDTH];
-wire                  current_m_axil_wvalid  = m_axil_wvalid[m_select_reg];
-wire                  current_m_axil_wready  = m_axil_wready[m_select_reg];
-wire [1:0]            current_m_axil_bresp   = m_axil_bresp[m_select_reg*2 +: 2];
-wire                  current_m_axil_bvalid  = m_axil_bvalid[m_select_reg];
-wire                  current_m_axil_bready  = m_axil_bready[m_select_reg];
-wire [ADDR_WIDTH-1:0] current_m_axil_araddr  = m_axil_araddr[m_select_reg*ADDR_WIDTH +: ADDR_WIDTH];
-wire [2:0]            current_m_axil_arprot  = m_axil_arprot[m_select_reg*3 +: 3];
-wire                  current_m_axil_arvalid = m_axil_arvalid[m_select_reg];
-wire                  current_m_axil_arready = m_axil_arready[m_select_reg];
-wire [DATA_WIDTH-1:0] current_m_axil_rdata   = m_axil_rdata[m_select_reg*DATA_WIDTH +: DATA_WIDTH];
-wire [1:0]            current_m_axil_rresp   = m_axil_rresp[m_select_reg*2 +: 2];
-wire                  current_m_axil_rvalid  = m_axil_rvalid[m_select_reg];
-wire                  current_m_axil_rready  = m_axil_rready[m_select_reg];
-
-// arbiter instance
-wire [S_COUNT*2-1:0] request;
-wire [S_COUNT*2-1:0] acknowledge;
-wire [S_COUNT*2-1:0] grant;
-wire grant_valid;
-wire [CL_S_COUNT:0] grant_encoded;
-
-wire read = grant_encoded[0];
-assign s_select = grant_encoded >> 1;
-
-arbiter #(
-    .PORTS(S_COUNT*2),
-    .ARB_TYPE_ROUND_ROBIN(1),
-    .ARB_BLOCK(1),
-    .ARB_BLOCK_ACK(1),
-    .ARB_LSB_HIGH_PRIORITY(1)
-)
-arb_inst (
-    .clk(clk),
-    .rst(rst),
-    .request(request),
-    .acknowledge(acknowledge),
-    .grant(grant),
-    .grant_valid(grant_valid),
-    .grant_encoded(grant_encoded)
-);
-
-genvar n;
-
-// request generation
+genvar g;
 generate
-for (n = 0; n < S_COUNT; n = n + 1) begin:req
-    assign request[2*n]   = s_axil_awvalid[n];
-    assign request[2*n+1] = s_axil_arvalid[n];
-end
+    for (g = 0; g < M_COUNT; g = g + 1) begin : g_rd
+        assign m_axil_araddr[g*ADDR_WIDTH +: ADDR_WIDTH] = ar_addr;
+        assign m_axil_arprot[g*3 +: 3]                   = ar_prot;
+        assign m_axil_arlen[g*8 +: 8]                    = ar_len;
+        assign m_axil_arvalid[g]                         = ar_pend && (ar_sel == g);
+        assign m_axil_rready[g]                          = !rd_err && (rd_out != 0) && (rd_sel == g) && s_axil_rready[0];
+    end
 endgenerate
-
-// acknowledge generation
-generate
-for (n = 0; n < S_COUNT; n = n + 1) begin:ack
-    assign acknowledge[2*n]   = grant[2*n]   && s_axil_bvalid[n] && s_axil_bready[n];
-    assign acknowledge[2*n+1] = grant[2*n+1] && s_axil_rvalid[n] && s_axil_rready[n];
-end
-endgenerate
-
-always @* begin
-    state_next = STATE_IDLE;
-
-    match = 1'b0;
-
-    m_select_next = m_select_reg;
-    axil_addr_next = axil_addr_reg;
-    axil_addr_valid_next = axil_addr_valid_reg;
-    axil_prot_next = axil_prot_reg;
-    axil_data_next = axil_data_reg;
-    axil_wstrb_next = axil_wstrb_reg;
-    axil_resp_next = axil_resp_reg;
-
-    s_axil_awready_next = 0;
-    s_axil_wready_next = 0;
-    s_axil_bvalid_next = s_axil_bvalid_reg & ~s_axil_bready;
-    s_axil_arready_next = 0;
-    s_axil_rvalid_next = s_axil_rvalid_reg & ~s_axil_rready;
-
-    m_axil_awvalid_next = m_axil_awvalid_reg & ~m_axil_awready;
-    m_axil_wvalid_next = m_axil_wvalid_reg & ~m_axil_wready;
-    m_axil_bready_next = 0;
-    m_axil_arvalid_next = m_axil_arvalid_reg & ~m_axil_arready;
-    m_axil_rready_next = 0;
-
-    case (state_reg)
-        STATE_IDLE: begin
-            // idle state; wait for arbitration
-
-            if (grant_valid) begin
-
-                axil_addr_valid_next = 1'b1;
-
-                if (read) begin
-                    // reading
-                    axil_addr_next = current_s_axil_araddr;
-                    axil_prot_next = current_s_axil_arprot;
-                    s_axil_arready_next[s_select] = 1'b1;
-                end else  begin
-                    // writing
-                    axil_addr_next = current_s_axil_awaddr;
-                    axil_prot_next = current_s_axil_awprot;
-                    s_axil_awready_next[s_select] = 1'b1;
-                end
-
-                state_next = STATE_DECODE;
-            end else begin
-                state_next = STATE_IDLE;
-            end
-        end
-        STATE_DECODE: begin
-            // decode state; determine master interface
-
-            match = 1'b0;
-            for (i = 0; i < M_COUNT; i = i + 1) begin
-                for (j = 0; j < M_REGIONS; j = j + 1) begin
-                    if (M_ADDR_WIDTH[(i*M_REGIONS+j)*32 +: 32] && (!M_SECURE[i] || !axil_prot_reg[1]) && ((read ? M_CONNECT_READ : M_CONNECT_WRITE) & (1 << (s_select+i*S_COUNT))) && (axil_addr_reg >> M_ADDR_WIDTH[(i*M_REGIONS+j)*32 +: 32]) == (M_BASE_ADDR_INT[(i*M_REGIONS+j)*ADDR_WIDTH +: ADDR_WIDTH] >> M_ADDR_WIDTH[(i*M_REGIONS+j)*32 +: 32])) begin
-                        m_select_next = i;
-                        match = 1'b1;
-                    end
-                end
-            end
-
-            if (match) begin
-                if (read) begin
-                    // reading
-                    m_axil_rready_next[m_select_next] = 1'b1;
-                    state_next = STATE_READ;
-                end else begin
-                    // writing
-                    s_axil_wready_next[s_select] = 1'b1;
-                    state_next = STATE_WRITE;
-                end
-            end else begin
-                // no match; return decode error
-                axil_data_next = {DATA_WIDTH{1'b0}};
-                axil_resp_next = 2'b11;
-                if (read) begin
-                    // reading
-                    s_axil_rvalid_next[s_select] = 1'b1;
-                    state_next = STATE_WAIT_IDLE;
-                end else begin
-                    // writing
-                    s_axil_wready_next[s_select] = 1'b1;
-                    state_next = STATE_WRITE_DROP;
-                end
-            end
-        end
-        STATE_WRITE: begin
-            // write state; store and forward write data
-            s_axil_wready_next[s_select] = 1'b1;
-
-            if (axil_addr_valid_reg) begin
-                m_axil_awvalid_next[m_select_reg] = 1'b1;
-            end
-            axil_addr_valid_next = 1'b0;
-
-            if (current_s_axil_wready && current_s_axil_wvalid) begin
-                s_axil_wready_next[s_select] = 1'b0;
-                axil_data_next = current_s_axil_wdata;
-                axil_wstrb_next = current_s_axil_wstrb;
-                m_axil_wvalid_next[m_select_reg] = 1'b1;
-                m_axil_bready_next[m_select_reg] = 1'b1;
-                state_next = STATE_WRITE_RESP;
-            end else begin
-                state_next = STATE_WRITE;
-            end
-        end
-        STATE_WRITE_RESP: begin
-            // write response state; store and forward write response
-            m_axil_bready_next[m_select_reg] = 1'b1;
-
-            if (current_m_axil_bready && current_m_axil_bvalid) begin
-                m_axil_bready_next[m_select_reg] = 1'b0;
-                axil_resp_next = current_m_axil_bresp;
-                s_axil_bvalid_next[s_select] = 1'b1;
-                state_next = STATE_WAIT_IDLE;
-            end else begin
-                state_next = STATE_WRITE_RESP;
-            end
-        end
-        STATE_WRITE_DROP: begin
-            // write drop state; drop write data
-            s_axil_wready_next[s_select] = 1'b1;
-
-            axil_addr_valid_next = 1'b0;
-
-            if (current_s_axil_wready && current_s_axil_wvalid) begin
-                s_axil_wready_next[s_select] = 1'b0;
-                s_axil_bvalid_next[s_select] = 1'b1;
-                state_next = STATE_WAIT_IDLE;
-            end else begin
-                state_next = STATE_WRITE_DROP;
-            end
-        end
-        STATE_READ: begin
-            // read state; store and forward read response
-            m_axil_rready_next[m_select_reg] = 1'b1;
-
-            if (axil_addr_valid_reg) begin
-                m_axil_arvalid_next[m_select_reg] = 1'b1;
-            end
-            axil_addr_valid_next = 1'b0;
-
-            if (current_m_axil_rready && current_m_axil_rvalid) begin
-                m_axil_rready_next[m_select_reg] = 1'b0;
-                axil_data_next = current_m_axil_rdata;
-                axil_resp_next = current_m_axil_rresp;
-                s_axil_rvalid_next[s_select] = 1'b1;
-                state_next = STATE_WAIT_IDLE;
-            end else begin
-                state_next = STATE_READ;
-            end
-        end
-        STATE_WAIT_IDLE: begin
-            // wait for idle state; wait untl grant valid is deasserted
-
-            if (!grant_valid || acknowledge) begin
-                state_next = STATE_IDLE;
-            end else begin
-                state_next = STATE_WAIT_IDLE;
-            end
-        end
-    endcase
-end
 
 always @(posedge clk) begin
     if (rst) begin
-        state_reg <= STATE_IDLE;
-
-        s_axil_awready_reg <= 0;
-        s_axil_wready_reg <= 0;
-        s_axil_bvalid_reg <= 0;
-        s_axil_arready_reg <= 0;
-        s_axil_rvalid_reg <= 0;
-
-        m_axil_awvalid_reg <= 0;
-        m_axil_wvalid_reg <= 0;
-        m_axil_bready_reg <= 0;
-        m_axil_arvalid_reg <= 0;
-        m_axil_rready_reg <= 0;
+        ar_pend <= 1'b0;
+        rd_out  <= 3'd0;
+        len_wr  <= 2'd0;
+        len_rd  <= 2'd0;
+        rd_beat <= 8'd0;
+        rd_err  <= 1'b0;
+        rd_sel  <= {CL_M{1'b0}};
     end else begin
-        state_reg <= state_next;
-
-        s_axil_awready_reg <= s_axil_awready_next;
-        s_axil_wready_reg <= s_axil_wready_next;
-        s_axil_bvalid_reg <= s_axil_bvalid_next;
-        s_axil_arready_reg <= s_axil_arready_next;
-        s_axil_rvalid_reg <= s_axil_rvalid_next;
-
-        m_axil_awvalid_reg <= m_axil_awvalid_next;
-        m_axil_wvalid_reg <= m_axil_wvalid_next;
-        m_axil_bready_reg <= m_axil_bready_next;
-        m_axil_arvalid_reg <= m_axil_arvalid_next;
-        m_axil_rready_reg <= m_axil_rready_next;
+        if (ar_pend && m_axil_arready[ar_sel])
+            ar_pend <= 1'b0;
+        if (ar_fire) begin
+            if (ar_match) begin
+                ar_pend <= 1'b1;
+                ar_sel  <= ar_idx;
+                rd_sel  <= ar_idx;
+                ar_addr <= s_axil_araddr[ADDR_WIDTH-1:0];
+                ar_prot <= s_axil_arprot[2:0];
+                ar_len  <= s_axil_arlen[7:0];
+                len_q[len_wr] <= s_axil_arlen[7:0];
+                id_q[len_wr]  <= s_axil_arid[ID_WIDTH-1:0];
+                len_wr  <= len_wr + 1'b1;
+            end else begin
+                rd_err      <= 1'b1;
+                rd_err_left <= s_axil_arlen[7:0];
+                rd_err_id   <= s_axil_arid[ID_WIDTH-1:0];
+            end
+        end
+        if (rd_err && s_axil_rready[0]) begin
+            if (rd_err_left == 8'd0) rd_err <= 1'b0;
+            else rd_err_left <= rd_err_left - 8'd1;
+        end
+        if (r_fire_m) begin
+            if (r_last_m) begin
+                rd_beat <= 8'd0;
+                len_rd  <= len_rd + 1'b1;
+            end else begin
+                rd_beat <= rd_beat + 8'd1;
+            end
+        end
+        case ({ar_fire && ar_match, r_done_m})
+            2'b10: rd_out <= rd_out + 3'd1;
+            2'b01: rd_out <= rd_out - 3'd1;
+            default: ;
+        endcase
     end
+end
 
-    m_select_reg <= m_select_next;
-    axil_addr_reg <= axil_addr_next;
-    axil_addr_valid_reg <= axil_addr_valid_next;
-    axil_prot_reg <= axil_prot_next;
-    axil_data_reg <= axil_data_next;
-    axil_wstrb_reg <= axil_wstrb_next;
-    axil_resp_reg <= axil_resp_next;
+localparam MAX_WR = 4;
+reg  [2:0]           wr_cnt;
+reg                  wph;
+reg                  aw_pend;
+reg                  wr_drop;
+reg [CL_M-1:0]       wr_sel;
+reg [ADDR_WIDTH-1:0] aw_addr;
+reg [2:0]            aw_prot;
+reg [7:0]            aw_len;
+reg [7:0]            w_beat;
+reg [ID_WIDTH-1:0]   bid_q [0:MAX_WR-1];
+reg [1:0]            bid_wr, bid_rd;
+
+assign wr_act_w = (wr_cnt != 3'd0);
+
+wire [CL_M:0]        aw_dec   = decode(s_axil_awaddr[ADDR_WIDTH-1:0], s_axil_awprot[2:0], 1'b0);
+wire                 aw_same  = aw_dec[CL_M] && !wr_drop && (aw_dec[CL_M-1:0] == wr_sel);
+wire                 aw_ok    = !ar_pend && !rd_err && (rd_out == 0) && !wph && !aw_pend &&
+                                ((wr_cnt == 3'd0) || (aw_same && wr_cnt < MAX_WR));
+wire                 aw_fire  = s_axil_awvalid[0] && aw_ok;
+wire                 w_last   = (w_beat == aw_len);
+wire                 w_ready  = wph && (wr_drop || m_axil_wready[wr_sel]);
+wire                 w_fire   = s_axil_wvalid[0] && w_ready;
+wire                 b_valid  = (wr_cnt != 3'd0) && (wr_drop ? !wph : m_axil_bvalid[wr_sel]);
+wire                 b_fire   = b_valid && s_axil_bready[0];
+
+assign s_axil_awready = aw_ok;
+assign s_axil_wready  = w_ready;
+assign s_axil_bvalid  = b_valid;
+assign s_axil_bresp   = wr_drop ? 2'b11 : m_axil_bresp[wr_sel*2 +: 2];
+assign s_axil_bid     = bid_q[bid_rd];
+
+generate
+    for (g = 0; g < M_COUNT; g = g + 1) begin : g_wr
+        assign m_axil_awaddr[g*ADDR_WIDTH +: ADDR_WIDTH] = aw_addr;
+        assign m_axil_awprot[g*3 +: 3]                   = aw_prot;
+        assign m_axil_awlen[g*8 +: 8]                    = aw_len;
+        assign m_axil_awvalid[g]                         = aw_pend && (wr_sel == g);
+        assign m_axil_wdata[g*DATA_WIDTH +: DATA_WIDTH]  = s_axil_wdata[DATA_WIDTH-1:0];
+        assign m_axil_wstrb[g*STRB_WIDTH +: STRB_WIDTH]  = s_axil_wstrb[STRB_WIDTH-1:0];
+        assign m_axil_wlast[g]                           = w_last;
+        assign m_axil_wvalid[g]                          = wph && !wr_drop && (wr_sel == g) && s_axil_wvalid[0];
+        assign m_axil_bready[g]                          = (wr_cnt != 3'd0) && !wr_drop && (wr_sel == g) && s_axil_bready[0];
+    end
+endgenerate
+
+always @(posedge clk) begin
+    if (rst) begin
+        wr_cnt  <= 3'd0;
+        wph     <= 1'b0;
+        aw_pend <= 1'b0;
+        wr_drop <= 1'b0;
+        w_beat  <= 8'd0;
+        wr_sel  <= {CL_M{1'b0}};
+        bid_wr  <= 2'd0;
+        bid_rd  <= 2'd0;
+    end else begin
+        if (aw_pend && m_axil_awready[wr_sel])
+            aw_pend <= 1'b0;
+        if (aw_fire) begin
+            wph     <= 1'b1;
+            wr_drop <= !aw_dec[CL_M];
+            aw_pend <= aw_dec[CL_M];
+            wr_sel  <= aw_dec[CL_M-1:0];
+            aw_addr <= s_axil_awaddr[ADDR_WIDTH-1:0];
+            aw_prot <= s_axil_awprot[2:0];
+            aw_len  <= s_axil_awlen[7:0];
+            w_beat  <= 8'd0;
+            bid_q[bid_wr] <= s_axil_awid[ID_WIDTH-1:0];
+            bid_wr  <= bid_wr + 2'd1;
+        end
+        if (w_fire) begin
+            if (w_last) wph <= 1'b0;
+            else w_beat <= w_beat + 8'd1;
+        end
+        if (b_fire) begin
+            bid_rd <= bid_rd + 2'd1;
+            if (wr_drop) wr_drop <= 1'b0;
+        end
+        case ({aw_fire, b_fire})
+            2'b10: wr_cnt <= wr_cnt + 3'd1;
+            2'b01: wr_cnt <= wr_cnt - 3'd1;
+            default: ;
+        endcase
+    end
 end
 
 endmodule

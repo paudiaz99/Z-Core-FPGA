@@ -44,8 +44,13 @@ Original Author: Shay Gal-on
 #define ee_printf printf
 #endif
 
+/* Actual benchmark execution in iterate */
 void *iterate(void *pres);
 
+/* Typedef: secs_ret
+	For machines that have floating point support, get number of seconds as a double. 
+	Otherwise an unsigned int.
+*/
 #if HAS_FLOAT
 typedef double secs_ret;
 #else
@@ -65,6 +70,7 @@ void stop_time(void);
 CORE_TICKS get_time(void);
 secs_ret time_in_secs(CORE_TICKS ticks);
 
+/* Misc useful functions */
 ee_u16 crcu8(ee_u8 data, ee_u16 crc);
 ee_u16 crc16(ee_s16 newval, ee_u16 crc);
 ee_u16 crcu16(ee_u16 newval, ee_u16 crc);
@@ -74,12 +80,14 @@ void *portable_malloc(ee_size_t size);
 void portable_free(void *p);
 ee_s32 parseval(char *valstring);
 
+/* Algorithm IDS */
 #define ID_LIST 	(1<<0)
 #define ID_MATRIX 	(1<<1)
 #define ID_STATE 	(1<<2)
 #define ALL_ALGORITHMS_MASK (ID_LIST|ID_MATRIX|ID_STATE)
 #define NUM_ALGORITHMS 3
 
+/* list data structures */
 typedef struct list_data_s {
 	ee_s16 data16;
 	ee_s16 idx;
@@ -91,6 +99,7 @@ typedef struct list_head_s {
 } list_head;
 
 
+/*matrix benchmark related stuff */
 #define MATDAT_INT 1
 #if MATDAT_INT
 typedef ee_s16 MATDAT;
@@ -107,6 +116,8 @@ typedef struct MAT_PARAMS_S {
 	MATRES *C;
 } mat_params;
 
+/* state machine related stuff */
+/* List of all the possible states for the FSM */
 typedef enum CORE_STATE {
 	CORE_START=0,
 	CORE_INVALID,
@@ -120,36 +131,44 @@ typedef enum CORE_STATE {
 } core_state_e ;
 
 		
+/* Helper structure to hold results */
 typedef struct RESULTS_S {
-	ee_s16	seed1;
-	ee_s16	seed2;
-	ee_s16	seed3;
-	void	*memblock[4];
-	ee_u32	size;
-	ee_u32 iterations;
-	ee_u32	execs;
+	/* inputs */
+	ee_s16	seed1;		/* Initializing seed */
+	ee_s16	seed2;		/* Initializing seed */
+	ee_s16	seed3;		/* Initializing seed */
+	void	*memblock[4];	/* Pointer to safe memory location */
+	ee_u32	size;		/* Size of the data */
+	ee_u32 iterations;		/* Number of iterations to execute */
+	ee_u32	execs;		/* Bitmask of operations to execute */
 	struct list_head_s *list;
 	mat_params mat;
+	/* outputs */
 	ee_u16	crc;
 	ee_u16	crclist;
 	ee_u16	crcmatrix;
 	ee_u16	crcstate;
 	ee_s16	err;
+	/* ultithread specific */
 	core_portable port;
 } core_results;
 
+/* Multicore execution handling */
 #if (MULTITHREAD>1)
 ee_u8 core_start_parallel(core_results *res);
 ee_u8 core_stop_parallel(core_results *res);
 #endif
 
+/* list benchmark functions */
 list_head *core_list_init(ee_u32 blksize, list_head *memblock, ee_s16 seed);
 ee_u16 core_bench_list(core_results *res, ee_s16 finder_idx);
 
+/* state benchmark functions */
 void core_init_state(ee_u32 size, ee_s16 seed, ee_u8 *p);
 ee_u16 core_bench_state(ee_u32 blksize, ee_u8 *memblock, 
 		ee_s16 seed1, ee_s16 seed2, ee_s16 step, ee_u16 crc);
 
+/* matrix benchmark functions */
 ee_u32 core_init_matrix(ee_u32 blksize, void *memblk, ee_s32 seed, mat_params *p);
 ee_u16 core_bench_matrix(mat_params *p, ee_s16 seed, ee_u16 crc);
 

@@ -15,6 +15,7 @@
 #define DIVISOR 0x10
 #define TX_EMPTY BIT(0)
 #define RX_VALID BIT(2)
+/* Leave CPU time for userspace; console input is paced for the one-byte RX. */
 #define POLL_NS 5000000
 #define TX_BUDGET_NS 1500000
 #define TX_BURST 16
@@ -60,6 +61,9 @@ static void transmit(struct uart_port *p)
 	if (!p->x_char && (uart_tx_stopped(p) ||
 			  kfifo_is_empty(&p->state->port.xmit_fifo)))
 		return;
+	/* A one-byte UART otherwise sends only one byte per 5 ms poll.
+	 * Bound the whole burst so receive polling and scheduling retain time.
+	 */
 	deadline = ktime_add_ns(ktime_get(), TX_BUDGET_NS);
 	uart_port_tx_limited(p, ch, TX_BURST, tx_ready_before(p, deadline),
 		writel(ch, p->membase + TX), ({}));
@@ -105,6 +109,7 @@ static void set_termios(struct uart_port *p, struct ktermios *termios,
 			const struct ktermios *old)
 {
 	unsigned long flags;
+	/* First bring-up supports the bootloader's fixed 115200 8N1. */
 	termios->c_cflag &= ~(CSIZE | CSTOPB | PARENB | CRTSCTS);
 	termios->c_cflag |= CS8 | CLOCAL;
 	tty_termios_encode_baud_rate(termios, 115200, 115200);

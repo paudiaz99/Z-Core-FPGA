@@ -60,6 +60,12 @@ be opened directly in Quartus.
 Compilation creates `db/`, `incremental_db/` and `output_files/`; none is source.
 A local compile writes `output_files/Z-Core.sof` (gitignored).
 
+## Timing constraints
+
+`Z-Core.sdc` sets the 50 MHz board clock and the two 100 MHz SDRAM clocks. The pin clock is shifted by 3 ns. SDRAM outputs are checked against the DRAM clock. Read data is not constrained. The 50 MHz and 100 MHz domains are asynchronous groups. Crossings go through `bst_cdc`, `axil_cdc_bridge` or a reset synchroniser.
+
+The current bitstream meets setup at slow 85 °C. The slack is in the README. Reports are in `output_files/Z-Core.sta.summary`.
+
 ## Peripheral registers
 
 Offsets below are relative to each device's base address. Registers use

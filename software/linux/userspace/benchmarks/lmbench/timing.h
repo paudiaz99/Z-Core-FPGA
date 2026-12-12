@@ -1,3 +1,6 @@
+/*
+ * $Id$
+ */
 #ifndef _TIMING_H
 #define _TIMING_H
 
@@ -46,4 +49,4 @@ long	bread(void* src, long count);
 int	getpagesize();
 #endif
 
-#endif
+#endif /* _TIMING_H */

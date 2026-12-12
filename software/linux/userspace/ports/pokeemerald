@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Launcher for the native RV32 Pokémon Emerald port on Z-Core Linux.
+# The game keeps its save file (pokeemerald.sav) in the current directory, so
+# run from /root where it can be replaced after a hard reset.
+set -e
+# Keep the complete power-of-two no-MMU mapping reserved. Releasing its tail
+# lets RAM-backed files fragment the block needed by the next game launch.
+if [ -w /proc/sys/vm/nr_trim_pages ]; then
+    echo 0 > /proc/sys/vm/nr_trim_pages
+fi
+cd /root
+exec /usr/bin/pokeemerald-bin "$@"

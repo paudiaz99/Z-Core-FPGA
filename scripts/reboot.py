@@ -15,8 +15,7 @@ import boot
 ROOT = Path(__file__).resolve().parents[1]
 BITSTREAM = ROOT / "output_files/Z-Core.sof"
 IMAGES = ROOT / "software/linux/build/images"
-QUARTUS = shutil.which("quartus_pgm") or str(
-    Path.home() / "altera_lite/25.1std/quartus/bin/quartus_pgm")
+QUARTUS = shutil.which("quartus_pgm") or "quartus_pgm"
 
 def run_logged(command, logfile):
     print(shlex.join(map(str, command)), flush=True)

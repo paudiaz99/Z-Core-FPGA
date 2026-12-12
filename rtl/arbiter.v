@@ -22,21 +22,12 @@ THE SOFTWARE.
 
 */
 
-// Language: Verilog 2001
-
-/*
- * Arbiter module
- */
 module arbiter #
 (
     parameter PORTS = 4,
-    // select round robin arbitration
     parameter ARB_TYPE_ROUND_ROBIN = 0,
-    // blocking arbiter enable
     parameter ARB_BLOCK = 0,
-    // block on acknowledge assert when nonzero, request deassert when 0
     parameter ARB_BLOCK_ACK = 1,
-    // LSB priority selection
     parameter ARB_LSB_HIGH_PRIORITY = 0
 )
 (
@@ -98,12 +89,10 @@ always @* begin
     mask_next = mask_reg;
 
     if (ARB_BLOCK && !ARB_BLOCK_ACK && grant_reg & request) begin
-        // granted request still asserted; hold it
         grant_valid_next = grant_valid_reg;
         grant_next = grant_reg;
         grant_encoded_next = grant_encoded_reg;
     end else if (ARB_BLOCK && ARB_BLOCK_ACK && grant_valid && !(grant_reg & acknowledge)) begin
-        // granted request not yet acknowledged; hold it
         grant_valid_next = grant_valid_reg;
         grant_next = grant_reg;
         grant_encoded_next = grant_encoded_reg;

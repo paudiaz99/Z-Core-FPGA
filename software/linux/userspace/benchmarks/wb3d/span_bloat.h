@@ -1,5 +1,18 @@
-/* SPDX-License-Identifier: MIT
- * Copyright (c) 2025–2026 Pau Díaz Cuesta
+/* Generated: 256 distinct copies of the span drawer, each 256-byte aligned,
+ * so the table spans ~64 KB of code.
+ *
+ * The I-cache (z_core_instr_cache.v) is DIRECT-MAPPED, CACHE_DEPTH = 8192
+ * entries of one word = 32 KB, index = addr[14:2]. Two functions therefore
+ * collide when their addresses differ by 32768, i.e. span_n and span_n+128
+ * map to exactly the same lines. Calling all 256 round-robin evicts each
+ * one before it is next used, so every call misses.
+ *
+ * That keeps instruction_hit_pred below 4, so drain_prediction stays low and
+ * the write buffer only drains when full_out forces it. The work performed
+ * is byte-for-byte identical to phase 2 -- only the fetch stream differs.
+ *
+ * The asm with a distinct immediate defeats -fipa-icf, which at -O2+ would
+ * otherwise fold all 256 bodies into one and destroy the point of the phase.
  */
 #ifndef WB3D_SPAN_BLOAT_H
 #define WB3D_SPAN_BLOAT_H
@@ -339,4 +352,4 @@ static span_fn const span_tbl[SPAN_TBL_N] = {
     span_252, span_253, span_254, span_255,
 };
 
-#endif
+#endif /* WB3D_SPAN_BLOAT_H */

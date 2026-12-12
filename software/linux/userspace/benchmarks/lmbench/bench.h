@@ -1,3 +1,6 @@
+/*
+ * $Id$
+ */
 #ifndef _BENCH_H
 #define _BENCH_H
 
@@ -38,7 +41,7 @@ typedef unsigned char bool_t;
 #else
 #include	<tirpc/rpc/rpc.h>
 #endif
-#endif
+#endif /* NO_RPC */
 
 #endif
 
@@ -48,14 +51,14 @@ typedef unsigned char bool_t;
 #else
 #include	<tirpc/rpc/types.h>
 #endif
-#else
+#else /* NO_RPC */
 #ifndef TRUE
 #define TRUE	1
 #endif
 #ifndef FALSE
 #define FALSE	0
 #endif
-#endif
+#endif /* NO_RPC */
 
 #include 	<stdarg.h>
 #ifndef HAVE_uint
@@ -65,18 +68,18 @@ typedef unsigned int uint;
 #ifndef HAVE_uint64
 #ifdef HAVE_uint64_t
 typedef uint64_t uint64;
-#else
+#else /* HAVE_uint64_t */
 typedef unsigned long long uint64;
-#endif
-#endif
+#endif /* HAVE_uint64_t */
+#endif /* HAVE_uint64 */
 
 #ifndef HAVE_int64
 #ifdef HAVE_int64_t
 typedef int64_t int64;
-#else
+#else /* HAVE_int64_t */
 typedef long long int64;
-#endif
-#endif
+#endif /* HAVE_int64_t */
+#endif /* HAVE_int64 */
 
 #define NO_PORTMAPPER
 
@@ -87,7 +90,7 @@ typedef long long int64;
 #include	"lib_tcp.h"
 #include	"lib_udp.h"
 #include	"lib_unix.h"
-#endif
+#endif /* NO_RPC */
 
 
 #ifdef	DEBUG
@@ -104,13 +107,13 @@ typedef long long int64;
 #define UDP_XACT	-31238
 #define UDP_DATA	-31239
 #else
-#define	TCP_SELECT	(u_long)404038
-#define	TCP_XACT	(u_long)404039
-#define	TCP_CONTROL	(u_long)404040
-#define	TCP_DATA	(u_long)404041
-#define	TCP_CONNECT	(u_long)404042
-#define	UDP_XACT 	(u_long)404032
-#define	UDP_DATA 	(u_long)404033
+#define	TCP_SELECT	(u_long)404038	/* XXX - unregistered */
+#define	TCP_XACT	(u_long)404039	/* XXX - unregistered */
+#define	TCP_CONTROL	(u_long)404040	/* XXX - unregistered */
+#define	TCP_DATA	(u_long)404041	/* XXX - unregistered */
+#define	TCP_CONNECT	(u_long)404042	/* XXX - unregistered */
+#define	UDP_XACT 	(u_long)404032	/* XXX - unregistered */
+#define	UDP_DATA 	(u_long)404033	/* XXX - unregistered */
 #define	VERS		(u_long)1
 #endif
 
@@ -118,6 +121,9 @@ typedef long long int64;
 #define	UNIX_DATA	"/tmp/lmbench.data"
 #define	UNIX_LAT	"/tmp/lmbench.lat"
 
+/*
+ * socket send/recv buffer optimizations
+ */
 #define	SOCKOPT_READ	0x0001
 #define	SOCKOPT_WRITE	0x0002
 #define	SOCKOPT_RDWR	0x0003
@@ -130,7 +136,7 @@ typedef long long int64;
 #endif
 
 #ifndef	XFERSIZE
-#define	XFERSIZE	(64*1024)
+#define	XFERSIZE	(64*1024)	/* all bandwidth I/O should use this */
 #endif
 
 #if defined(SYS5) || defined(WIN32)
@@ -149,8 +155,8 @@ typedef long long int64;
 #elif defined(HAVE_RANDOM)
 #define srand48		srandom
 #define drand48()	((double)random() / (double)RAND_MAX)
-#endif
-#endif
+#endif /* HAVE_RAND */
+#endif /* HAVE_DRAND48 */
 
 #ifdef WIN32
 #include <process.h>
@@ -158,14 +164,14 @@ typedef long long int64;
 int	gettimeofday(struct timeval *tv, struct timezone *tz);
 #endif
 
-#define	SMALLEST_LINE	32
+#define	SMALLEST_LINE	32		/* smallest cache line size */
 #define	TIME_OPEN2CLOSE
 
 #define	GO_AWAY	signal(SIGALRM, exit); alarm(60 * 60);
 #define	REAL_SHORT	   50000
 #define	SHORT	 	 1000000
 #define	MEDIUM	 	 2000000
-#define	LONGER		 7500000
+#define	LONGER		 7500000	/* for networking data transfers */
 #define	ENOUGH		REAL_SHORT
 
 #define	TRIES		11
@@ -194,7 +200,7 @@ result_t* get_results();
 	result_t 	__overhead, __r;				\
 	insertinit(&__overhead); insertinit(&__r);			\
 	__N = (enough == 0 || get_enough(enough) <= 100000) ? TRIES : 1;\
-	if (enough < LONGER) {loop_body;}  		\
+	if (enough < LONGER) {loop_body;} /* warm the cache */		\
 	for (__i = 0; __i < __N; ++__i) {				\
 		BENCH1(overhead_body, enough);				\
 		if (gettime() > 0)					\
@@ -218,7 +224,7 @@ result_t* get_results();
 	result_t 	__r;						\
 	insertinit(&__r);						\
 	__N = (enough == 0 || get_enough(enough) <= 100000) ? TRIES : 1;\
-	if (enough < LONGER) {loop_body;}  		\
+	if (enough < LONGER) {loop_body;} /* warm the cache */		\
 	for (__i = 0; __i < __N; ++__i) {				\
 		BENCH1(loop_body, enough);				\
 		if (gettime() > 0)					\
@@ -261,10 +267,11 @@ result_t* get_results();
 				__iterations <<= 3;			\
 			}						\
 		}							\
-	}  							\
+	} /* while */							\
 	save_n((uint64)__iterations); settime((uint64)__result);	\
 }
 
+/* getopt stuff */
 #define getopt	mygetopt
 #define optind	myoptind
 #define optarg	myoptarg
@@ -291,19 +298,45 @@ extern void benchmp(benchmp_f initialize,
 		    void* cookie
 	);
 
+/* 
+ * These are used by weird benchmarks which cannot return, such as page
+ * protection fault handling.  See lat_sig.c for sample usage.
+ */
 extern void* benchmp_getstate();
 extern iter_t benchmp_interval(void* _state);
 
+/*
+ * Which child process is this?
+ * Returns a number in the range [0, ..., N-1], where N is the
+ * total number of children (parallelism)
+ */
 extern int benchmp_childid();
 
+/*
+ * harvest dead children to prevent zombies
+ */
 extern void sigchld_wait_handler(int signo);
 
+/*
+ * Handle optional pinning/placement of processes on an SMP machine.
+ */
 extern int handle_scheduler(int childno, int benchproc, int nbenchprocs);
 
 #include	"lib_mem.h"
 
+/*
+ * Generated from msg.x which is included here:
 
+	program XACT_PROG {
+	    version XACT_VERS {
+		char
+		RPC_XACT(char) = 1;
+    	} = 1;
+	} = 3970;
 
+ * Please do not edit this file.
+ * It was generated using rpcgen.
+ */
 
 #define XACT_PROG ((u_long)404040)
 #define XACT_VERS ((u_long)1)
@@ -312,4 +345,4 @@ extern int handle_scheduler(int childno, int benchproc, int nbenchprocs);
 extern char *rpc_xact_1();
 extern char *client_rpc_xact_1();
 
-#endif
+#endif /* _BENCH_H */

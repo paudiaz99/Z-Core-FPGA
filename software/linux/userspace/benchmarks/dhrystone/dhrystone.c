@@ -1,10 +1,15 @@
 /*
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2025–2026 Pau Díaz Cuesta
+ * dhrystone_zcore.c — Dhrystone 2.1 benchmark for Z-Core (RV32IM bare-metal)
  *
- * Linux userspace Z-Core port of Dhrystone 2.1 (Reinhold P. Weicker).
- * Upstream C sources / rationale: ../original/ (netlib dhry-c; no OSI SPDX
- * grant on the historical distribution). Porting/harness code is MIT.
+ * Based on the public-domain Dhrystone 2.1 by Reinhold P. Weicker, 1988.
+ * Adapted for freestanding Z-Core: no libc, UART output, cycle-counter timing.
+ *
+ * Results must be labelled "Dhrystone 2.1" — this is the standard version
+ * with the "no register" constraint removed (registers allowed).
+ *
+ * Build:  make -f Makefile.zcore
+ * Upload: python3 ../../upload.py /dev/ttyUSB0 benchmarks/dhrystone/dhrystone_zcore.bin \
+ *             --base 0x10000000 --entry 0x10000000
  */
 
 #include <stdint.h>
@@ -12,6 +17,9 @@
 #include "printf.h"
 #include "timer.h"
 
+/* ================================================================
+ * Dhrystone 2.1 type definitions
+ * ================================================================ */
 
 typedef enum { Ident_1, Ident_2, Ident_3, Ident_4, Ident_5 } Enumeration;
 
@@ -45,6 +53,9 @@ typedef struct record {
     } variant;
 } Rec_Type, *Rec_Pointer;
 
+/* ================================================================
+ * String helpers (no libc)
+ * ================================================================ */
 
 static int dhry_strcmp(const char *s1, const char *s2)
 {
@@ -58,6 +69,9 @@ static void dhry_strcpy(char *dst, const char *src)
         ;
 }
 
+/* ================================================================
+ * Global variables (Dhrystone 2.1 spec requires these be global)
+ * ================================================================ */
 
 static Rec_Pointer  Ptr_Glob, Next_Ptr_Glob;
 static int          Int_Glob;
@@ -66,8 +80,13 @@ static char         Ch_1_Glob, Ch_2_Glob;
 static Arr_1_Dim    Arr_1_Glob;
 static Arr_2_Dim    Arr_2_Glob;
 
+/* Storage for the two records */
 static Rec_Type     Record_Glob, Next_Record_Glob;
 
+/* ================================================================
+ * Forward declarations — all __attribute__((noinline)) to prevent
+ * the compiler from optimising away the benchmark structure.
+ * ================================================================ */
 
 static Enumeration Func_1(Capital_Letter Ch_1_Par_Val,
                           Capital_Letter Ch_2_Par_Val) __attribute__((noinline));
@@ -90,6 +109,9 @@ static void Proc_8(Arr_1_Dim Arr_1_Par_Ref,
                    int Int_1_Par_Val,
                    int Int_2_Par_Val)                   __attribute__((noinline));
 
+/* ================================================================
+ * Procedure and function implementations (Dhrystone 2.1)
+ * ================================================================ */
 
 static Enumeration Func_1(Capital_Letter Ch_1_Par_Val,
                           Capital_Letter Ch_2_Par_Val)
@@ -108,7 +130,7 @@ static Enumeration Func_1(Capital_Letter Ch_1_Par_Val,
 static Boolean Func_2(Str_30 Str_1_Par_Ref, Str_30 Str_2_Par_Ref)
 {
     One_Thirty Int_Loc;
-    Capital_Letter Ch_Loc = 'A';
+    Capital_Letter Ch_Loc = 'A'; /* initialise to silence warning */
 
     Int_Loc = 2;
     while (Int_Loc <= 2) {
@@ -121,14 +143,14 @@ static Boolean Func_2(Str_30 Str_1_Par_Ref, Str_30 Str_2_Par_Ref)
     if (Ch_Loc >= 'W' && Ch_Loc < 'Z')
         Int_Loc = 7;
     if (Ch_Loc == 'R')
-        return 1;
+        return 1; /* true */
     else {
         if (dhry_strcmp(Str_1_Par_Ref, Str_2_Par_Ref) > 0) {
             Int_Loc += 7;
             Int_Glob = Int_Loc;
-            return 1;
+            return 1; /* true */
         } else
-            return 0;
+            return 0; /* false */
     }
 }
 
@@ -137,9 +159,9 @@ static Boolean Func_3(Enumeration Enum_Par_Val)
     Enumeration Enum_Loc;
     Enum_Loc = Enum_Par_Val;
     if (Enum_Loc == Ident_3)
-        return 1;
+        return 1; /* true */
     else
-        return 0;
+        return 0; /* false */
 }
 
 static void Proc_1(Rec_Pointer Ptr_Val_Par)
@@ -196,7 +218,7 @@ static void Proc_4(void)
 static void Proc_5(void)
 {
     Ch_1_Glob = 'A';
-    Bool_Glob = 0;
+    Bool_Glob = 0; /* false */
 }
 
 static void Proc_6(Enumeration Enum_Val_Par, Enumeration *Enum_Ref_Par)
@@ -240,11 +262,17 @@ static void Proc_8(Arr_1_Dim Arr_1_Par_Ref, Arr_2_Dim Arr_2_Par_Ref,
     Int_Glob = 5;
 }
 
+/* ================================================================
+ * Configuration
+ * ================================================================ */
 
 #ifndef DHRY_ITERATIONS
 #define DHRY_ITERATIONS 500000
 #endif
 
+/* ================================================================
+ * main — Dhrystone 2.1 measurement loop
+ * ================================================================ */
 
 int main(void)
 {
@@ -255,8 +283,9 @@ int main(void)
     int             Run_Index;
     volatile int    Number_Of_Runs = DHRY_ITERATIONS;
 
-    uart_set_baud(27);
+    uart_set_baud(27);  /* 50 MHz / (16*27) ≈ 115200 */
 
+    /* ---- Initialisation ---- */
     Next_Ptr_Glob = &Next_Record_Glob;
     Ptr_Glob      = &Record_Glob;
 
@@ -277,6 +306,7 @@ int main(void)
     uprintf(" Iterations: %d\r\n", Number_Of_Runs);
     uprintf(" Running...\r\n");
 
+    /* ---- Timed measurement loop ---- */
     uint64_t start_cycles = cycles64();
 
     for (Run_Index = 1; Run_Index <= Number_Of_Runs; ++Run_Index) {
@@ -311,12 +341,19 @@ int main(void)
     uint64_t end_cycles = cycles64();
     uint64_t elapsed    = end_cycles - start_cycles;
 
+    /* ---- Results ---- */
     uint64_t elapsed_us = cycles_to_us(elapsed);
     uint64_t elapsed_ms = cycles_to_ms(elapsed);
 
+    /*
+     * Dhrystones/sec = iterations / seconds
+     *                = iterations * 1_000_000 / elapsed_us
+     * DMIPS          = Dhrystones_per_sec / 1757
+     * DMIPS/MHz      = DMIPS / (CPU_HZ / 1_000_000)
+     */
     uint32_t dhrystones_per_sec = 0;
-    uint32_t dmips_x100         = 0;
-    uint32_t dmips_mhz_x100    = 0;
+    uint32_t dmips_x100         = 0;   /* DMIPS * 100 (2 decimal places) */
+    uint32_t dmips_mhz_x100    = 0;   /* DMIPS/MHz * 100 */
     uint32_t cpu_mhz            = (uint32_t)(CPU_HZ / 1000000UL);
 
     if (elapsed_us > 0) {

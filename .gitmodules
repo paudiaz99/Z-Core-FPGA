@@ -1,0 +1,27 @@
+[submodule "software/linux/games/z-core-doom"]
+	path = software/linux/games/z-core-doom
+	url = https://github.com/paudiaz99/Z-Core-DOOM.git
+[submodule "software/linux/games/wolf4sdl"]
+	path = software/linux/games/wolf4sdl
+	url = https://github.com/fabiangreffrath/wolf4sdl.git
+[submodule "software/linux/games/sdlpop"]
+	path = software/linux/games/sdlpop
+	url = https://github.com/NagyD/SDLPoP.git
+[submodule "software/linux/games/nxengine-evo"]
+	path = software/linux/games/nxengine-evo
+	url = https://github.com/nxengine/nxengine-evo.git
+[submodule "software/linux/games/opentyrian"]
+	path = software/linux/games/opentyrian
+	url = https://github.com/opentyrian/opentyrian.git
+[submodule "software/linux/games/mage-embler"]
+	path = software/linux/games/mage-embler
+	url = https://github.com/RISCV-Games/Mage-Embler.git
+[submodule "software/linux/games/sudokul"]
+	path = software/linux/games/sudokul
+	url = https://github.com/Mode8fx/SuDokuL.git
+[submodule "software/linux/games/pokeemerald-sdl2pc"]
+	path = software/linux/games/pokeemerald-sdl2pc
+	url = https://github.com/NTx86/pokeemerald-sdl2pc.git
+[submodule "software/linux/games/gb-recompiled"]
+	path = software/linux/games/gb-recompiled
+	url = https://github.com/sp00nznet/gb-recompiled.git

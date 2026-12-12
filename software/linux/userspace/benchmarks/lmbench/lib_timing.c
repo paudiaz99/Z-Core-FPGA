@@ -13,12 +13,18 @@
  * (2) the version in the sccsid below is included in the report.
  * Support for this development by Sun Microsystems is gratefully acknowledged.
  */
-#define	 _LIB
+#define	 _LIB /* bench.h needs this */
 #include "bench.h"
 
+/* #define _DEBUG */
 
 #define	nz(x)	((x) == 0 ? 1 : (x))
 
+/*
+ * I know you think these should be 2^10 and 2^20, but people are quoting
+ * disk sizes in powers of 10, and bandwidths are all power of ten.
+ * Deal with it.
+ */
 #define	MB	(1000*1000.0)
 #define	KB	(1000.0)
 
@@ -58,7 +64,7 @@ rusage(void)
 	    mine(ru_nvcsw) + mine(ru_nivcsw));
 }
 
-#endif
+#endif	/* RUSAGE */
 
 void
 lmbench_usage(int argc, char *argv[], char* usage)
@@ -104,6 +110,11 @@ benchmp_sigalrm(int signo)
 {
 	signal(SIGALRM, SIG_IGN);
 	kill(benchmp_sigalrm_pid, SIGTERM);
+	/* 
+	 * Since we already waited a full timeout period for the child
+	 * to die, we only need to wait a little longer for subsequent
+	 * children to die.
+	 */
 	benchmp_sigalrm_timeout = 1;
 }
 
@@ -170,16 +181,20 @@ benchmp_fork_unavailable(benchmp_f initialize,
 	fprintf(stderr, "\tenough=%d\n", enough);
 #endif
 
+	/* initialize results */
 	settime(0);
 	save_n(1);
 
 	if (parallel > 1) {
+		/* Compute the baseline performance */
 		benchmp(initialize, benchmark, cleanup, 
 			enough, 1, warmup, repetitions, cookie);
 
+		/* if we can't even do a single job, then give up */
 		if (gettime() == 0)
 			return;
 
+		/* calculate iterations for 1sec runtime */
 		iterations = get_n();
 		if (enough < SHORT) {
 			double tmp = (double)SHORT * (double)get_n();
@@ -190,16 +205,18 @@ benchmp_fork_unavailable(benchmp_f initialize,
 		save_n(1);
 	}
 
+	/* Create the necessary pipes for control */
 	if (pipe(response) < 0
 	    || pipe(start_signal) < 0
 	    || pipe(result_signal) < 0
 	    || pipe(exit_signal) < 0) {
 #ifdef _DEBUG
 		fprintf(stderr, "BENCHMP: Could not create control pipes\n");
-#endif
+#endif /* _DEBUG */
 		return;
 	}
 
+	/* fork the necessary children */
 	benchmp_sigchld_received = 0;
 	benchmp_sigterm_received = 0;
 	benchmp_sigterm_handler = signal(SIGTERM, benchmp_sigterm);
@@ -216,11 +233,13 @@ benchmp_fork_unavailable(benchmp_f initialize,
 #endif
 		switch(pids[i] = (errno = ENOSYS, (pid_t)-1)) {
 		case -1:
+			/* could not open enough children! */
 #ifdef _DEBUG
 			fprintf(stderr, "BENCHMP: (errno = ENOSYS, (pid_t)-1) failed!\n");
-#endif
+#endif /* _DEBUG */
 			goto error_exit;
 		case 0:
+			/* If child */
 			close(response[0]);
 			close(start_signal[1]);
 			close(result_signal[1]);
@@ -263,6 +282,7 @@ benchmp_fork_unavailable(benchmp_f initialize,
 	goto cleanup_exit;
 
 error_exit:
+	/* give the children a chance to clean up gracefully */
 	signal(SIGCHLD, SIG_DFL);
 	while (--i >= 0) {
 		kill(pids[i], SIGTERM);
@@ -270,11 +290,24 @@ error_exit:
 	}
 
 cleanup_exit:
+	/* 
+	 * Clean up and kill all children
+	 *
+	 * NOTE: the children themselves SHOULD exit, and
+	 *   Killing them could prevent them from
+	 *   cleanup up subprocesses, etc... So, we only
+	 *   want to kill child processes when it appears
+	 *   that they will not die of their own accord.
+	 *   We wait twice the timing interval plus two seconds
+	 *   for children to die.  If they haven't died by 
+	 *   that time, then we start killing them.
+	 */
 	benchmp_sigalrm_timeout = (int)((2 * enough)/1000000) + 2;
 	if (benchmp_sigalrm_timeout < 5)
 		benchmp_sigalrm_timeout = 5;
 	signal(SIGCHLD, SIG_DFL);
 	while (i-- > 0) {
+		/* wait timeout seconds for child to die, then kill it */
 		benchmp_sigalrm_pid = pids[i];
 		benchmp_sigalrm_handler = signal(SIGALRM, benchmp_sigalrm);
 		alarm(benchmp_sigalrm_timeout); 
@@ -325,6 +358,7 @@ benchmp_parent(	int response,
 	signals = (char*)malloc(parallel * sizeof(char));
 	if (!results || !merged_results || !signals) return;
 
+	/* Collect 'ready' signals */
 	for (i = 0; i < parallel * sizeof(char); i += bytes_read) {
 		bytes_read = 0;
 		FD_ZERO(&fds_read);
@@ -357,6 +391,7 @@ benchmp_parent(	int response,
 		}
 	}
 
+	/* let the children run for warmup microseconds */
 	if (warmup > 0) {
 		struct timeval delay;
 		delay.tv_sec = warmup / 1000000;
@@ -365,8 +400,10 @@ benchmp_parent(	int response,
 		select(0, NULL, NULL, NULL, &delay);
 	}
 
+	/* send 'start' signal */
 	write(start_signal, signals, parallel * sizeof(char));
 
+	/* Collect 'done' signals */
 	for (i = 0; i < parallel * sizeof(char); i += bytes_read) {
 		bytes_read = 0;
 		FD_ZERO(&fds_read);
@@ -399,6 +436,7 @@ benchmp_parent(	int response,
 		}
 	}
 
+	/* collect results */
 	insertinit(merged_results);
 	for (i = 0; i < parallel; ++i) {
 		int n = sizeof_result(repetitions);
@@ -407,6 +445,7 @@ benchmp_parent(	int response,
 		FD_ZERO(&fds_read);
 		FD_ZERO(&fds_error);
 
+		/* tell one child to report its results */
 		write(result_signal, buf, sizeof(char));
 
 		for (; n > 0; n -= bytes_read, buf += bytes_read) {
@@ -444,10 +483,13 @@ benchmp_parent(	int response,
 		}
 	}
 
+	/* we allow children to die now, without it causing an error */
 	signal(SIGCHLD, SIG_DFL);
 	
+	/* send 'exit' signals */
 	write(exit_signal, results, parallel * sizeof(char));
 
+	/* Compute median time; iterations is constant! */
 	set_results(merged_results);
 
 	goto cleanup_exit;
@@ -606,6 +648,7 @@ benchmp_child(benchmp_f initialize,
 	if (benchmp_sigterm_received)
 		benchmp_child_sigterm(SIGTERM);
 
+	/* start experiments, collecting results */
 	insertinit(_benchmp_child_state.r);
 
 	while (1) {
@@ -637,6 +680,7 @@ benchmp_interval(void* _state)
 		settime(result >= 0. ? (uint64)result : 0.);
 	}
 
+	/* if the parent died, then give up */
 	if (getppid() == 1 && state->cleanup) {
 		if (benchmp_sigchld_handler == SIG_DFL)
 			signal(SIGCHLD, SIG_DFL);
@@ -661,6 +705,7 @@ benchmp_interval(void* _state)
 		}
 		if (state->need_warmup) {
 			state->need_warmup = 0;
+			/* send 'ready' */
 			write(state->response, &c, sizeof(char));
 		}
 		break;
@@ -669,6 +714,7 @@ benchmp_interval(void* _state)
 		if (state->parallel > 1 || result > 0.95 * state->enough) {
 			insertsort(gettime(), get_n(), get_results());
 			state->i++;
+			/* we completed all the experiments, return results */
 			if (state->i >= state->repetitions) {
 				state->state = cooldown;
 			}
@@ -689,6 +735,7 @@ benchmp_interval(void* _state)
 		}
 		state->iterations = iterations;
 		if (state->state == cooldown) {
+			/* send 'done' */
 			write(state->response, (void*)&c, sizeof(char));
 			iterations = state->iterations_batch;
 		}
@@ -698,6 +745,12 @@ benchmp_interval(void* _state)
 		FD_SET(state->result_signal, &fds);
 		select(state->result_signal+1, &fds, NULL, NULL, &timeout);
 		if (FD_ISSET(state->result_signal, &fds)) {
+			/* 
+			 * At this point all children have stopped their
+			 * measurement loops, so we can block waiting for
+			 * the parent to tell us to send our results back.
+			 * From this point on, we will do no more "work".
+			 */
 			read(state->result_signal, (void*)&c, sizeof(char));
 			write(state->response, (void*)get_results(), state->r_size);
 			if (state->cleanup) {
@@ -706,6 +759,7 @@ benchmp_interval(void* _state)
 				(*state->cleanup)(0, state->cookie);
 			}
 
+			/* Now wait for signal to exit */
 			read(state->exit_signal, (void*)&c, sizeof(char));
 			exit(0);
 		}
@@ -718,12 +772,18 @@ benchmp_interval(void* _state)
 }
 
 
+/*
+ * Redirect output someplace else.
+ */
 void
 timing(FILE *out)
 {
 	ftiming = out;
 }
 
+/*
+ * Start timing now.
+ */
 void
 start(struct timeval *tv)
 {
@@ -736,6 +796,9 @@ start(struct timeval *tv)
 	(void) gettimeofday(tv, (struct timezone *) 0);
 }
 
+/*
+ * Stop timing and return real time in microseconds.
+ */
 uint64
 stop(struct timeval *begin, struct timeval *end)
 {
@@ -820,6 +883,9 @@ get_n(void)
 	return (iterations);
 }
 
+/*
+ * Make the time spend be usecs.
+ */
 void
 settime(uint64 usecs)
 {
@@ -1043,6 +1109,7 @@ tvsub(struct timeval * tdiff, struct timeval * t1, struct timeval * t0)
 		assert(tdiff->tv_usec >= 0);
 	}
 
+	/* time shouldn't go backwards!!! */
 	if (tdiff->tv_usec < 0 || t1->tv_sec < t0->tv_sec) {
 		tdiff->tv_sec = 0;
 		tdiff->tv_usec = 0;
@@ -1156,6 +1223,7 @@ insertinit(result_t *r)
 	r->N = 0;
 }
 
+/* biggest to smallest */
 void
 insertsort(uint64 u, uint64 n, result_t *r)
 {
@@ -1165,7 +1233,7 @@ insertsort(uint64 u, uint64 n, result_t *r)
 
 #ifdef _DEBUG
 	fprintf(stderr, "\tinsertsort(%llu, %llu, %p)\n", u, n, r);
-#endif
+#endif /* _DEBUG */
 	for (i = 0; i < r->N; ++i) {
 		if (u/(double)n > r->v[i].u/(double)r->v[i].n) {
 			for (j = r->N; j > i; --j) {
@@ -1225,10 +1293,13 @@ save_median()
 	}
 #ifdef _DEBUG
 	fprintf(stderr, "save_median: N=%d, n=%lu, u=%lu\n", results->N, (unsigned long)n, (unsigned long)u);
-#endif
+#endif /* _DEBUG */
 	save_n(n); settime(u);
 }
 
+/*
+ * The inner loop tracks bench.h but uses a different results array.
+ */
 static long *
 one_op(register long *p)
 {
@@ -1273,6 +1344,11 @@ l_overhead(void)
 			if (gettime() > t_overhead())
 				insertsort(gettime() - t_overhead(), get_n(), &two);
 		}
+		/*
+		 * u1 = (n1 * (overhead + work))
+		 * u2 = (n2 * (overhead + 2 * work))
+		 * ==> overhead = 2. * u1 / n1 - u2 / n2
+		 */
 		set_results(&one); 
 		save_minimum();
 		overhead = 2. * gettime() / (double)get_n();
@@ -1281,13 +1357,16 @@ l_overhead(void)
 		save_minimum();
 		overhead -= gettime() / (double)get_n();
 		
-		if (overhead < 0.) overhead = 0.;
+		if (overhead < 0.) overhead = 0.;	/* Gag */
 
 		set_results(r_save); save_n(N_save); settime(u_save); 
 	}
 	return (overhead);
 }
 
+/*
+ * Figure out the timing overhead.  This has to track bench.h
+ */
 uint64
 t_overhead(void)
 {
@@ -1304,6 +1383,7 @@ t_overhead(void)
 	if (getenv("TIMING_O")) {
 		overhead = atof(getenv("TIMING_O"));
 	} else if (get_enough(0) <= 50000) {
+		/* it is not in the noise, so compute it */
 		int		i;
 		result_t	r;
 
@@ -1322,6 +1402,11 @@ t_overhead(void)
 	return (overhead);
 }
 
+/*
+ * Figure out how long to run it.
+ * If enough == 0, then they want us to figure it out.
+ * If enough is !0 then return it unless we think it is too short.
+ */
 static	int	long_enough;
 static	int	compute_enough();
 
@@ -1371,6 +1456,9 @@ duration(long N)
 	return (usecs);
 }
 
+/*
+ * find the minimum time that work "N" takes in "tries" tests
+ */
 static uint64
 time_N(iter_t N)
 {
@@ -1391,6 +1479,9 @@ time_N(iter_t N)
 	return (usecs);
 }
 
+/*
+ * return the amount of work needed to run "enough" microseconds
+ */
 static iter_t
 find_N(int enough)
 {
@@ -1417,6 +1508,9 @@ find_N(int enough)
 	return (0);
 }
 
+/*
+ * We want to verify that small modifications proportionally affect the runtime
+ */
 static double test_points[] = {1.015, 1.02, 1.035};
 static int
 test_time(int enough)
@@ -1441,6 +1535,9 @@ test_time(int enough)
 }
 
 
+/*
+ * We want to find the smallest timing interval that has accurate timing
+ */
 static int     possibilities[] = { 5000, 10000, 50000, 100000 };
 static int
 compute_enough()
@@ -1455,9 +1552,16 @@ compute_enough()
 			return (possibilities[i]);
 	}
 
+	/* 
+	 * if we can't find a timing interval that is sufficient, 
+	 * then use SHORT as a default.
+	 */
 	return (SHORT);
 }
 
+/*
+ * This stuff isn't really lib_timing, but ...
+ */
 void
 morefds(void)
 {
@@ -1470,6 +1574,9 @@ morefds(void)
 #endif
 }
 
+/* analogous to bzero, bcopy, etc., except that it just reads
+ * data into the processor
+ */
 long
 bread(void* buf, long nbytes)
 {
@@ -1544,6 +1651,7 @@ permutation(int max, int scale)
 	if (r == 0)
 		r = (getpid()<<6) ^ getppid() ^ rand() ^ (rand()<<10);
 
+	/* randomize the sequence */
 	for (i = max - 1; i > 0; --i) {
 		r = (r << 1) ^ rand();
 		v = result[r % (i + 1)];
@@ -1560,7 +1668,7 @@ permutation(int max, int scale)
 	}
 	fprintf(stderr, "}\n");
 	fflush(stderr);
-#endif
+#endif /* _DEBUG */
 
 	return (result);
 }

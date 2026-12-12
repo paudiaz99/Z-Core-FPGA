@@ -3,6 +3,9 @@
 
 #define BOOTSTRAP_COUNT	200
 
+/*
+ * a comparison function used by qsort
+ */
 int
 int_compare(const void *a, const void *b)
 {
@@ -11,6 +14,9 @@ int_compare(const void *a, const void *b)
 	return 0;
 }
 
+/*
+ * a comparison function used by qsort
+ */
 int
 uint64_compare(const void *a, const void *b)
 {
@@ -19,6 +25,9 @@ uint64_compare(const void *a, const void *b)
 	return 0;
 }
 
+/*
+ * a comparison function used by qsort
+ */
 int
 double_compare(const void *a, const void *b)
 {
@@ -27,6 +36,9 @@ double_compare(const void *a, const void *b)
 	return 0;
 }
 
+/*
+ * return the median value of an array of int
+ */
 int
 int_median(int *values, int size)
 {
@@ -41,6 +53,9 @@ int_median(int *values, int size)
 	return (values[size/2 - 1] + values[size/2]) / 2;
 }
 
+/*
+ * return the median value of an array of int
+ */
 uint64
 uint64_median(uint64 *values, int size)
 {
@@ -55,6 +70,9 @@ uint64_median(uint64 *values, int size)
 	return (values[size/2 - 1] + values[size/2]) / 2;
 }
 
+/*
+ * return the median value of an array of doubles
+ */
 double
 double_median(double *values, int size)
 {
@@ -69,6 +87,9 @@ double_median(double *values, int size)
 	return (values[size/2 - 1] + values[size/2]) / 2.0;
 }
 
+/*
+ * return the mean value of an array of int
+ */
 int
 int_mean(int *values, int size)
 {
@@ -81,6 +102,9 @@ int_mean(int *values, int size)
 	return sum / size;
 }
 
+/*
+ * return the mean value of an array of int
+ */
 uint64
 uint64_mean(uint64 *values, int size)
 {
@@ -93,6 +117,9 @@ uint64_mean(uint64 *values, int size)
 	return sum / size;
 }
 
+/*
+ * return the mean value of an array of doubles
+ */
 double
 double_mean(double *values, int size)
 {
@@ -105,6 +132,9 @@ double_mean(double *values, int size)
 	return sum / (double)size;
 }
 
+/*
+ * return the min value of an array of int
+ */
 int
 int_min(int *values, int size)
 {
@@ -117,6 +147,9 @@ int_min(int *values, int size)
 	return min;
 }
 
+/*
+ * return the min value of an array of int
+ */
 uint64
 uint64_min(uint64 *values, int size)
 {
@@ -129,6 +162,9 @@ uint64_min(uint64 *values, int size)
 	return min;
 }
 
+/*
+ * return the min value of an array of doubles
+ */
 double
 double_min(double *values, int size)
 {
@@ -141,6 +177,9 @@ double_min(double *values, int size)
 	return min;
 }
 
+/*
+ * return the max value of an array of int
+ */
 int
 int_max(int *values, int size)
 {
@@ -153,6 +192,9 @@ int_max(int *values, int size)
 	return max;
 }
 
+/*
+ * return the max value of an array of int
+ */
 uint64
 uint64_max(uint64 *values, int size)
 {
@@ -165,6 +207,9 @@ uint64_max(uint64 *values, int size)
 	return max;
 }
 
+/*
+ * return the max value of an array of doubles
+ */
 double
 double_max(double *values, int size)
 {
@@ -177,6 +222,12 @@ double_max(double *values, int size)
 	return max;
 }
 
+/*
+ * return the variance of an array of ints
+ *
+ * Reference: "Statistics for Experimenters" by
+ * 	George E.P. Box et. al., page 41
+ */
 double	int_variance(int *values, int size)
 {
 	int	i;
@@ -189,6 +240,9 @@ double	int_variance(int *values, int size)
 	return sum / (double)(size - 1);
 }
 
+/*
+ * return the variance of an array of uint64s
+ */
 double	uint64_variance(uint64 *values, int size)
 {
 	int	i;
@@ -200,6 +254,9 @@ double	uint64_variance(uint64 *values, int size)
 	return sum / (double)(size - 1);
 }
 
+/*
+ * return the variance of an array of doubles
+ */
 double	double_variance(double *values, int size)
 {
 	int	i;
@@ -212,6 +269,12 @@ double	double_variance(double *values, int size)
 	return sum / (double)(size - 1);
 }
 
+/*
+ * return the moment of an array of ints
+ *
+ * Reference: "Statistics for Experimenters" by
+ * 	George E.P. Box et. al., page 41, 90
+ */
 double	int_moment(int moment, int *values, int size)
 {
 	int	i, j;
@@ -229,6 +292,9 @@ double	int_moment(int moment, int *values, int size)
 	return sum / (double)size;
 }
 
+/*
+ * return the moment of an array of uint64s
+ */
 double	uint64_moment(int moment, uint64 *values, int size)
 {
 	int	i, j;
@@ -246,6 +312,9 @@ double	uint64_moment(int moment, uint64 *values, int size)
 	return sum / (double)size;
 }
 
+/*
+ * return the moment of an array of doubles
+ */
 double	double_moment(int moment, double *values, int size)
 {
 	int	i, j;
@@ -263,21 +332,37 @@ double	double_moment(int moment, double *values, int size)
 	return sum / (double)size;
 }
 
+/*
+ * return the standard error of an array of ints
+ *
+ * Reference: "Statistics for Experimenters" by
+ * 	George E.P. Box et. al., page 41
+ */
 double	int_stderr(int *values, int size)
 {
 	return sqrt(int_variance(values, size));
 }
 
+/*
+ * return the standard error of an array of uint64s
+ */
 double	uint64_stderr(uint64 *values, int size)
 {
 	return sqrt(uint64_variance(values, size));
 }
 
+/*
+ * return the standard error of an array of doubles
+ */
 double	double_stderr(double *values, int size)
 {
 	return sqrt(double_variance(values, size));
 }
 
+/*
+ * return the skew of an array of ints
+ *
+ */
 double	int_skew(int *values, int size)
 {
 	double	sigma = int_stderr(values, size);
@@ -286,6 +371,9 @@ double	int_skew(int *values, int size)
 	return moment3 / (sigma * sigma * sigma);
 }
 
+/*
+ * return the skew of an array of uint64s
+ */
 double	uint64_skew(uint64 *values, int size)
 {
 	double	sigma = uint64_stderr(values, size);
@@ -294,6 +382,9 @@ double	uint64_skew(uint64 *values, int size)
 	return moment3 / (sigma * sigma * sigma);
 }
 
+/*
+ * return the skew of an array of doubles
+ */
 double	double_skew(double *values, int size)
 {
 	double	sigma = double_stderr(values, size);
@@ -302,6 +393,12 @@ double	double_skew(double *values, int size)
 	return moment3 / (sigma * sigma * sigma);
 }
 
+/*
+ * return the kurtosis of an array of ints
+ *
+ * Reference: "Statistics for Experimenters" by
+ * 	George E.P. Box et. al., page 90;
+ */
 double	int_kurtosis(int *values, int size)
 {
 	double	variance = int_variance(values, size);
@@ -310,6 +407,9 @@ double	int_kurtosis(int *values, int size)
 	return moment4 / (variance * variance) - 3;
 }
 
+/*
+ * return the kurtosis of an array of uint64s
+ */
 double	uint64_kurtosis(uint64 *values, int size)
 {
 	double	variance = uint64_variance(values, size);
@@ -318,6 +418,9 @@ double	uint64_kurtosis(uint64 *values, int size)
 	return moment4 / (variance * variance) - 3;
 }
 
+/*
+ * return the kurtosis of an array of doubles
+ */
 double	double_kurtosis(double *values, int size)
 {
 	double	variance = double_variance(values, size);
@@ -326,7 +429,19 @@ double	double_kurtosis(double *values, int size)
 	return moment4 / (variance * variance) - 3;
 }
 
+/*
+ * BOOTSTRAP:
+ *
+ * stderr = sqrt(sum_i(s[i] - sum_j(s[j])/B)**2 / (B - 1))
+ *
+ * Reference: "An Introduction to the Bootstrap" by Bradley
+ *	Efron and Robert J. Tibshirani, page 12.
+ */
 
+/*
+ * return the bootstrap estimation of the standard error 
+ * of an array of ints
+ */
 double	int_bootstrap_stderr(int *values, int size, int_stat f)
 {
 	int	i, j;
@@ -335,11 +450,12 @@ double	int_bootstrap_stderr(int *values, int size, int_stat f)
 	double	s_sum = 0;
 	double	sum = 0;
 
+	/* generate the stderr for each of the bootstrap samples */
 	for (i = 0; i < BOOTSTRAP_COUNT; ++i) {
 		for (j = 0; j < size; ++j)
 			samples[j] = values[rand() % size];
 		s[i] = (double)(*f)(samples, size);
-		s_sum += s[i];
+		s_sum += s[i];	/* CHS: worry about overflow */
 	}
 	s_sum /= (double)BOOTSTRAP_COUNT;
 	
@@ -354,6 +470,10 @@ double	int_bootstrap_stderr(int *values, int size, int_stat f)
 	return sqrt(sum);
 }
 
+/*
+ * return the bootstrap estimation of the standard error 
+ * of an array of uint64s
+ */
 double	uint64_bootstrap_stderr(uint64 *values, int size, uint64_stat f)
 {
 	int	i, j;
@@ -362,11 +482,12 @@ double	uint64_bootstrap_stderr(uint64 *values, int size, uint64_stat f)
 	double	s_sum;
 	double	sum;
 
+	/* generate the stderr for each of the bootstrap samples */
 	for (i = 0, s_sum = 0.0; i < BOOTSTRAP_COUNT; ++i) {
 		for (j = 0; j < size; ++j) 
 			samples[j] = values[rand() % size];
 		s[i] = (double)(*f)(samples, size);
-		s_sum += s[i];
+		s_sum += s[i];	/* CHS: worry about overflow */
 	}
 	s_sum /= (double)BOOTSTRAP_COUNT;
 	
@@ -379,6 +500,10 @@ double	uint64_bootstrap_stderr(uint64 *values, int size, uint64_stat f)
 	return sqrt(sum/(double)(BOOTSTRAP_COUNT - 1));
 }
 
+/*
+ * return the bootstrap estimation of the standard error 
+ * of an array of doubles
+ */
 double	double_bootstrap_stderr(double *values, int size, double_stat f)
 {
 	int	i, j;
@@ -387,11 +512,12 @@ double	double_bootstrap_stderr(double *values, int size, double_stat f)
 	double	s_sum = 0;
 	double	sum = 0;
 
+	/* generate the stderr for each of the bootstrap samples */
 	for (i = 0; i < BOOTSTRAP_COUNT; ++i) {
 		for (j = 0; j < size; ++j) 
 			samples[j] = values[rand() % size];
 		s[i] = (*f)(samples, size);
-		s_sum += (double)s[i];
+		s_sum += (double)s[i];	/* CHS: worry about overflow */
 	}
 	s_sum /= (double)BOOTSTRAP_COUNT;
 	
@@ -406,6 +532,20 @@ double	double_bootstrap_stderr(double *values, int size, double_stat f)
 	return sqrt(sum);
 }
 
+/*
+ * regression(x, y, sig, n, a, b, sig_a, sig_b, chi2)
+ *
+ * This routine is derived from equations in "Numerical Recipes in C" 
+ * (second edition) by Press, et. al.,  pages 661-665.
+ *
+ * compute the linear regression y = a + bx for (x,y), where y[i] has 
+ * standard deviation sig[i].
+ *
+ * returns the coefficients a and b, along with an estimation of their
+ * error (standard deviation) in sig_a and sig_b.
+ *
+ * returns chi2 for "goodness of fit" information.
+ */
 
 void
 regression(double *x, double *y, double *sig, int n,
@@ -415,7 +555,9 @@ regression(double *x, double *y, double *sig, int n,
 	int	i;
 	double	S = 0.0, Sx = 0.0, Sy = 0.0, Stt = 0.0, Sx_S;
 
+	/* compute some basic statistics */
 	for (i = 0; i < n; ++i) {
+		/* Equations 15.2.4: for S, Sx, Sy */
 		double	weight = 1.0 / (sig ? sig[i] * sig[i] : 1.0);
 		S += weight;
 		Sx += weight * x[i];
@@ -425,16 +567,29 @@ regression(double *x, double *y, double *sig, int n,
 	*b = 0.0;
 	Sx_S = Sx / S;
 	for (i = 0; i < n; ++i) {
+		/* 
+		 * Equation 15.2.15 for t
+		 * Equation 15.2.16 for Stt
+		 * Equation 15.2.17 for b, do summation portion of equation
+		 *	compute Sum i=0,n-1 (t_i * y[i] / sig[i]))
+		 */
 		double t_i = (x[i] - Sx_S) / (sig ? sig[i] : 1.0);
 		Stt += t_i * t_i;
 		*b  += t_i * y[i] / (sig ? sig[i] : 1.0);
 	}
 
+	/*
+	 * Equation 15.2.17 for b, do 1/Stt * summation
+	 * Equation 15.2.18 for a
+	 * Equation 15.2.19 for sig_a
+	 * Equation 15.2.20 for sig_b
+	 */
 	*b /= Stt;
 	*a = (Sy - *b * Sx) / S;
 	*sig_a = sqrt((1.0 + (Sx * Sx) / (S * Stt)) / S);
 	*sig_b = sqrt(1.0 / Stt);
 
+	/* Equation 15.2.2 for chi2, the merit function */
 	*chi2 = 0.0;
 	for (i = 0; i < n; ++i) {
 		double merit = (y[i] - ((*a) + (*b) * x[i])) / (sig ? sig[i] : 1.0);

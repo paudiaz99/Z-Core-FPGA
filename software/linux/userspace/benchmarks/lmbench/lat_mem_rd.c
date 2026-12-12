@@ -137,10 +137,14 @@ loads(size_t len, size_t range, size_t stride,
 	settime(1);
 	save_n(1);
 #else
+	/*
+	 * Now walk them and time it.
+	 */
 	benchmp(fpInit, benchmark_loads, mem_cleanup, 
 		100000, parallel, warmup, repetitions, &state);
 #endif
 
+	/* We want to get to nanoseconds / load. */
 	save_minimum();
 	result = (1000. * (double)gettime()) / (double)(count * get_n());
 	fprintf(stderr, "%.5f %.3f\n", range / (1024. * 1024.), result);

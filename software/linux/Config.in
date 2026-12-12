@@ -1,6 +1,24 @@
 config BR2_PACKAGE_ZCORE_APPS
 	bool "Z-Core Linux applications and benchmarks"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2
 	default y
+
+config BR2_PACKAGE_ZCORE_SDL2
+	bool "SDL2 (static Z-Core LCD/VGA backend)"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  SDL2 software rendering with LCD preferred, VGA fallback and terminal keys.
+
+config BR2_PACKAGE_ZCORE_WOLF3D
+	bool "Wolfenstein 3D (silent Wolf4SDL shareware port)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2
+	select BR2_PACKAGE_ZCORE_WOLFDATA
+
+config BR2_PACKAGE_ZCORE_WOLFDATA
+	bool "Wolfenstein 3D shareware episode data"
 
 config BR2_PACKAGE_ZCORE_HTOP
 	bool "htop (static no-MMU port)"
@@ -15,3 +33,130 @@ config BR2_PACKAGE_ZCORE_VIM
 	bool "Vim tiny (no-MMU port)"
 	select BR2_PACKAGE_NCURSES
 	default y
+
+config BR2_PACKAGE_ZCORE_TYRIAN
+	bool "OpenTyrian (silent SDL2 port)"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2
+	select BR2_PACKAGE_ZCORE_TYRIANDATA
+
+config BR2_PACKAGE_ZCORE_TYRIANDATA
+	bool "Tyrian 2.1 freeware data"
+
+config BR2_PACKAGE_ZCORE_SDL2_IMAGE
+	bool "SDL2_image (static PNG/BMP loaders)"
+	select BR2_PACKAGE_ZCORE_SDL2
+	select BR2_PACKAGE_LIBPNG
+
+config BR2_PACKAGE_ZCORE_MAGE
+	bool "Mage Embler (original assembly with Linux SDL adapter)"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2
+
+config BR2_PACKAGE_ZCORE_POP
+	bool "Prince of Persia (silent SDLPoP port)"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2_IMAGE
+
+config BR2_PACKAGE_ZCORE_CAVE
+	bool "Cave Story (silent NXEngine-evo port)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2_IMAGE
+	select BR2_PACKAGE_ZCORE_CAVEDATA
+
+config BR2_PACKAGE_ZCORE_SDL2_TTF
+	bool "SDL2_ttf (static, bundled FreeType)"
+	select BR2_PACKAGE_ZCORE_SDL2
+
+config BR2_PACKAGE_ZCORE_SUDOKUL
+	bool "SuDokuL (silent SDL2 Sudoku, full-panel touch LCD)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2_TTF
+	select BR2_PACKAGE_ZCORE_SDL2_IMAGE
+	help
+	  Mode8fx/SuDokuL at 320x240 with touch input. Music and sound
+	  are left out because the SDL2 build has no audio backend.
+
+config BR2_PACKAGE_ZCORE_CAVEDATA
+	bool "Cave Story 1.0.0.6 English freeware data"
+
+config BR2_PACKAGE_ZCORE_POKE
+	bool "Pokémon Emerald (native RV32IMAC port, no GBA emulation)"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_ZCORE_SDL2
+	help
+	  The pokeemerald-sdl2pc PC port built directly for this board's
+	  RV32IMAC/ILP32 no-MMU Linux as a single relocatable bFLT image.
+	  The upstream tree carries no license grant and embeds the
+	  original game's data, so it is kept for local private use only.
+
+config BR2_PACKAGE_ZCORE_POKEYELLOW
+	bool "Pokémon Yellow (statically recompiled, no emulator)"
+	select BR2_PACKAGE_ZLIB
+	help
+	  Recompiles the user's own Pokémon Yellow ROM with gb-recompiled
+	  into RV32 C at build time and runs it on the Z-Core runtime:
+	  160x144 on the touch LCD with on-screen buttons, serial keys,
+	  no audio. The ROM and everything derived from it stay private.
+
+config BR2_PACKAGE_ZCORE_POKEYELLOW_ROM
+	string "Pokémon Yellow ROM file"
+	depends on BR2_PACKAGE_ZCORE_POKEYELLOW
+	default "$(BR2_EXTERNAL_ZCORE_PATH)/sources/games/pokemon/roms/Pokemon - Yellow Version (USA, Europe).gbc"
+	help
+	  Pokemon Yellow Version (USA, Europe), 1 MiB, header checksum
+	  0x047C. The generated code is tied to this exact dump.
+
+config BR2_PACKAGE_ZCORE_POKESILVER
+	bool "Pokémon Silver (statically recompiled, no emulator)"
+	select BR2_PACKAGE_ZLIB
+	help
+	  Recompiles the user's own Pokémon Silver ROM with gb-recompiled
+	  into RV32 C at build time and runs it on the Z-Core runtime:
+	  160x144 on the touch LCD with on-screen buttons, serial keys,
+	  no audio. The cartridge clock (MBC3 RTC) is saved next to the
+	  battery RAM. The ROM and everything derived from it stay private.
+
+config BR2_PACKAGE_ZCORE_POKESILVER_ROM
+	string "Pokémon Silver ROM file"
+	depends on BR2_PACKAGE_ZCORE_POKESILVER
+	default "$(BR2_EXTERNAL_ZCORE_PATH)/sources/games/pokemon/roms/Pokemon - Silver Version (USA, Europe).gbc"
+	help
+	  Pokemon - Silver Version (USA, Europe), 2 MiB, header checksum
+	  0x0DAE. The generated code is tied to this exact dump.
+
+config BR2_PACKAGE_ZCORE_OLEDMON
+	bool "OLED status monitor"
+	default y
+	help
+	  Persistent SSD1306 status display on GPIO SDA pin 10 and SCL
+	  pin 9. Shows CPU, memory, IPC and the busiest userspace
+	  process. Stays silent when the panel is absent, and pauses
+	  while perf is running.
+
+config BR2_PACKAGE_ZCORE_PERF
+	bool "perf (Z-Core counting frontend)"
+	help
+	  A small perf_event_open frontend ("perf list", "perf stat") plus
+	  the zcore-counters snapshot utility. This is not the upstream perf
+	  distribution: the hardware exposes no overflow interrupt, so
+	  sampling and "perf record" are unavailable. It is the same tool
+	  bundled with the Z-Core application image, installed on its own
+	  for images that do not enable the full application set.
+
+config BR2_PACKAGE_ZCORE_DOOM
+	bool "Doom shareware (standalone, for the compact LCD image)"
+	depends on !BR2_PACKAGE_ZCORE_APPS
+	help
+	  Build only Doom. The full application package already includes it.
+	  LCD preferred, VGA available with ZCORE_DISPLAY=vga.
+
+config BR2_PACKAGE_ZCORE_DOOM_WAD
+	string "Doom shareware WAD file"
+	default "$(BR2_EXTERNAL_ZCORE_PATH)/sources/games/doom1.wad"
+	help
+	  DOOM 1.9 shareware IWAD (doom1.wad), 4196020 bytes,
+	  sha256 1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771.
+	  Not shipped in this repository.
