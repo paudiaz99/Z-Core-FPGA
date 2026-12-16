@@ -27,12 +27,13 @@
 ## Block Diagram
 
 <div align="center">
-  <img src="https://github.com/user-attachments/assets/98914226-4635-45d5-9400-1545cf6fb7ab" alt="centered image">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/images/z-core-soc-dark.svg">
+    <img src="doc/images/z-core-soc-light.svg" alt="Z-Core SoC block diagram">
+  </picture>
   <br>
   <sup>Z-Core SoC Architecture.</sup>
 </div>
-
-> **Note**: The Block diagram does not include the VGA controller.
 
 ## Z-Core Architecture
 <div align="center">

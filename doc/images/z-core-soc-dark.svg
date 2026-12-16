@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="645" viewBox="0 0 960 645" role="img"
+         aria-label="Z-Core SoC block diagram. The Z-Core CPU (RV32IMAC, 5-stage pipeline) contains a 32 KiB 2-way instruction cache with 16-byte lines and next-line prefetch, a 32 KiB 2-way non-blocking data cache with a 4-line MSHR, an 8-line coalescing write buffer that forwards lines on a miss, and a tournament branch predictor with a 128-entry BTB and a 16-entry return address stack. A timer sends its interrupt to the CPU. The CPU is the master of an AXI interconnect that serves a 16 KiB boot ROM, a burst adapter to SDRAM, a GPIO and LCD block, a UART and a VGA controller. Inside the GPIO and LCD block, an LCD DMA reader fetches pixels from SDRAM and feeds the LCD engine, which drives the TFT panel over an 8080 parallel bus. The DMA reader and the CPU's line bursts share the SDRAM through a round-robin arbiter and a 100 MHz SDRAM controller that connects to 64 MiB of off-chip SDRAM.">
+      <defs>
+        <marker id="soc-arrow" markerWidth="8" markerHeight="8" refX="5.5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" class="soc-head" />
+        </marker>
+        <marker id="soc-arrow-s" markerWidth="8" markerHeight="8" refX="0.5" refY="3" orient="auto">
+          <path d="M6,0 L0,3 L6,6 Z" class="soc-head" />
+        </marker>
+      </defs>
+      <style>
+.soc-chip { fill: rgba(255, 255, 255, 0.015); stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.2; }
+.soc-box { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255, 255, 255, 0.4); stroke-width: 1; }
+.soc-sub { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.26); stroke-width: 1; }
+.soc-bus { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 255, 255, 0.45); stroke-width: 1; }
+.soc-ext { fill: none; stroke: rgba(255, 255, 255, 0.4); stroke-width: 1; stroke-dasharray: 4 3; }
+.soc-accent { stroke: #fff; stroke-width: 1.4; fill: rgba(255, 255, 255, 0.05); }
+.soc-wire { fill: none; stroke: rgba(255, 255, 255, 0.42); stroke-width: 1.4; }
+.soc-head { fill: rgba(255, 255, 255, 0.5); }
+text { font-family: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-anchor: middle; }
+.soc-cpu { fill: #fff; font-size: 17px; font-weight: 700; letter-spacing: 0.04em; }
+.soc-t { fill: rgba(255, 255, 255, 0.92); font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+.soc-s { fill: rgba(255, 255, 255, 0.5); font-size: 11px; }
+.soc-l { fill: rgba(255, 255, 255, 0.6); font-size: 11px; letter-spacing: 0.06em; }
+.soc-pin { font-weight: 700; fill: rgba(255, 255, 255, 0.75); }
+.soc-tag { text-anchor: end; fill: rgba(255, 255, 255, 0.45); font-size: 11px; letter-spacing: 0.12em; }
+      </style>
+
+      <!-- External inputs -->
+      <text class="soc-l" x="120" y="22">CLK</text>
+      <text class="soc-l" x="190" y="22">RSTN</text>
+      <path class="soc-wire" d="M120,30 V60" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M190,30 V60" marker-end="url(#soc-arrow)" />
+      <text class="soc-tag" x="918" y="48">Z-CORE SOC · 50 MHz</text>
+
+      <!-- SoC boundary -->
+      <rect class="soc-chip" x="40" y="60" width="880" height="485" rx="3" />
+
+      <!-- CPU -->
+      <rect class="soc-box soc-accent" x="70" y="90" width="530" height="165" rx="2" />
+      <text class="soc-cpu" x="335" y="121">Z-CORE CPU</text>
+      <text class="soc-s" x="335" y="141">RV32IMAC · Zicsr · Zifencei · 5-stage</text>
+
+      <rect class="soc-sub" x="90"  y="158" width="115" height="82" rx="2" />
+      <rect class="soc-sub" x="215" y="158" width="115" height="82" rx="2" />
+      <rect class="soc-sub" x="340" y="158" width="115" height="82" rx="2" />
+      <rect class="soc-sub" x="465" y="158" width="115" height="82" rx="2" />
+
+      <text class="soc-t" x="147.5" y="185">I-CACHE</text>
+      <text class="soc-s" x="147.5" y="201">32 KiB 2-way</text>
+      <text class="soc-s" x="147.5" y="215">16 B lines</text>
+      <text class="soc-s" x="147.5" y="229">+ prefetch</text>
+
+      <text class="soc-t" x="272.5" y="185">D-CACHE</text>
+      <text class="soc-s" x="272.5" y="201">32 KiB 2-way</text>
+      <text class="soc-s" x="272.5" y="215">non-blocking</text>
+      <text class="soc-s" x="272.5" y="229">4-line MSHR</text>
+
+      <text class="soc-t" x="397.5" y="185">WRITE BUFFER</text>
+      <text class="soc-s" x="397.5" y="201">8 lines</text>
+      <text class="soc-s" x="397.5" y="215">coalescing</text>
+      <text class="soc-s" x="397.5" y="229">miss forwarding</text>
+
+      <text class="soc-t" x="522.5" y="185">BRANCH PRED.</text>
+      <text class="soc-s" x="522.5" y="201">tournament</text>
+      <text class="soc-s" x="522.5" y="215">128-entry BTB</text>
+      <text class="soc-s" x="522.5" y="229">16-entry RAS</text>
+
+      <!-- Timer + IRQ -->
+      <rect class="soc-box" x="650" y="110" width="240" height="100" rx="2" />
+      <text class="soc-t" x="770" y="155">TIMER</text>
+      <text class="soc-s" x="770" y="172">64-bit · compare</text>
+      <path class="soc-wire" d="M650,160 H600" marker-end="url(#soc-arrow)" />
+      <text class="soc-l" x="625" y="151">IRQ</text>
+
+      <!-- Interconnect -->
+      <rect class="soc-bus" x="70" y="275" width="820" height="46" rx="2" />
+      <text class="soc-t" x="480" y="295">AXI INTERCONNECT</text>
+      <text class="soc-s" x="480" y="311">AXI4-Lite MMIO · 4-beat bursts to SDRAM · multiple outstanding reads (ID-tagged)</text>
+
+      <path class="soc-wire" d="M335,255 V275" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M770,210 V275" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+
+      <!-- Bus slaves -->
+      <path class="soc-wire" d="M145,321 V360" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M325,321 V360" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M550,321 V360" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M742.5,321 V360" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M847.5,321 V360" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+
+      <rect class="soc-box" x="70" y="360" width="150" height="60" rx="2" />
+      <text class="soc-t" x="145" y="386">BOOT ROM</text>
+      <text class="soc-s" x="145" y="403">16 KiB BRAM</text>
+
+      <!-- SDRAM path -->
+      <rect class="soc-box" x="250" y="360" width="150" height="60" rx="2" />
+      <text class="soc-t" x="325" y="386">BURST ADAPTER</text>
+      <text class="soc-s" x="325" y="403">AXI → line bursts</text>
+
+      <rect class="soc-box" x="250" y="450" width="150" height="60" rx="2" />
+      <text class="soc-t" x="325" y="476">ARBITER</text>
+      <text class="soc-s" x="325" y="493">round-robin</text>
+
+      <rect class="soc-box" x="70" y="450" width="150" height="60" rx="2" />
+      <text class="soc-t" x="145" y="476">SDRAM CTRL</text>
+      <text class="soc-s" x="145" y="493">100 MHz · CDC</text>
+
+      <path class="soc-wire" d="M325,420 V450" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M250,480 H220" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+
+      <!-- GPIO + LCD -->
+      <rect class="soc-box" x="425" y="360" width="250" height="165" rx="2" />
+      <text class="soc-t" x="550" y="386">GPIO + LCD</text>
+      <text class="soc-s" x="550" y="403">pin I/O · display path</text>
+
+      <rect class="soc-sub" x="440" y="445" width="100" height="70" rx="2" />
+      <text class="soc-t" x="490" y="476">LCD DMA</text>
+      <text class="soc-s" x="490" y="493">SDRAM reader</text>
+
+      <rect class="soc-sub" x="560" y="445" width="100" height="70" rx="2" />
+      <text class="soc-t" x="610" y="476">LCD ENGINE</text>
+      <text class="soc-s" x="610" y="493">8080 writer</text>
+
+      <path class="soc-wire" d="M540,480 H560" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M440,480 H400" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+
+      <!-- UART, VGA -->
+      <rect class="soc-box" x="700" y="360" width="85" height="65" rx="2" />
+      <text class="soc-t" x="742.5" y="387">UART</text>
+      <text class="soc-s" x="742.5" y="404">115200 8N1</text>
+
+      <rect class="soc-box" x="805" y="360" width="85" height="65" rx="2" />
+      <text class="soc-t" x="847.5" y="387">VGA</text>
+      <text class="soc-s" x="847.5" y="404">320×200</text>
+
+      <!-- Off-chip -->
+      <path class="soc-wire" d="M145,510 V585" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <rect class="soc-ext" x="70" y="585" width="150" height="52" rx="2" />
+      <text class="soc-t" x="145" y="608">SDRAM</text>
+      <text class="soc-s" x="145" y="625">64 MiB · off-chip</text>
+
+      <path class="soc-wire" d="M470,525 V590" marker-start="url(#soc-arrow-s)" marker-end="url(#soc-arrow)" />
+      <text class="soc-l soc-pin" x="470" y="608">GPIOs</text>
+
+      <path class="soc-wire" d="M610,515 V590" marker-end="url(#soc-arrow)" />
+      <text class="soc-l soc-pin" x="610" y="608">TFT LCD</text>
+      <text class="soc-s" x="610" y="625">320×240</text>
+
+      <path class="soc-wire" d="M725,425 V590" marker-end="url(#soc-arrow)" />
+      <path class="soc-wire" d="M760,590 V425" marker-end="url(#soc-arrow)" />
+      <text class="soc-l soc-pin" x="725" y="608">TX</text>
+      <text class="soc-l soc-pin" x="760" y="608">RX</text>
+
+      <path class="soc-wire" d="M847.5,425 V590" marker-end="url(#soc-arrow)" />
+      <text class="soc-l soc-pin" x="847.5" y="608">VGA</text>
+      <text class="soc-s" x="847.5" y="625">640×480</text>
+    </svg>
