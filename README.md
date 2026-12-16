@@ -42,6 +42,9 @@
   <sup>Z-Core processor architecture.</sup>
 </div>
 
+> [!WARNING]
+> This datapath diagram is outdated. It shows an earlier RV32IM version of the core and does not reflect the current RV32IMAC microarchitecture.
+
 
 > **Note**: For Z-Core detailed processor architecture explanation, pipeline implementation, verification methodology, and ISA compliance documentation, refer to the main **[Z-Core repository](https://github.com/paudiaz99/Z-Core)**, or the following website, where I dive into the details of the processor: https://paudiazcuesta.com/work/z-core/.
 
