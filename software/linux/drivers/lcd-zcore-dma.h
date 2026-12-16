@@ -5,8 +5,8 @@
  * establish that contract. DMA is read-only; no post-transfer invalidation.
  *
  * Asynchronous presentation (module parameter `async`, default on):
- * the panel takes ~0.5 us per pixel, so a full 320x200 frame keeps the LCD
- * busy for ~35 ms. Synchronous PRESENT blocked the caller for all of it.
+ * the panel takes ~0.5 us per pixel, so a full 320x240 frame keeps the LCD
+ * busy for ~38 ms. Synchronous PRESENT blocked the caller for all of it.
  *
  *  - PRESENT (ABI unchanged): the rectangle is copied into one of two kernel
  *    bounce buffers, the transfer is started and the call returns. The caller

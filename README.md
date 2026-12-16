@@ -49,7 +49,7 @@
 
 ## Overview
 
-This repository contains the FPGA implementation of the Z-Core RISC-V processor, targeting the Intel DE10-Lite development board (MAX 10 FPGA). The current core implements RV32IMAC, Zicsr and Zifencei, with 32 KiB two-way instruction and data caches, 16-byte burst-filled lines, next-line instruction prefetch, a coalescing write buffer, a four-entry load miss queue with register scoreboarding, a hybrid branch predictor with a 16-entry return address stack and a 64 MB SDRAM interface. The data cache uses write-back/write-allocate.
+This repository contains the FPGA implementation of the Z-Core RISC-V processor, targeting the Intel DE10-Lite development board (MAX 10 FPGA). The current core implements RV32IMAC, Zicsr and Zifencei, with 32 KiB two-way instruction and data caches, 16-byte burst-filled lines, next-line instruction prefetch, a coalescing write buffer, a line-merged MSHR (4 lines × 4 loads) with register scoreboarding, a hybrid branch predictor with a 16-entry return address stack and a 64 MB SDRAM interface. The data cache uses write-back/write-allocate.
 
 The system supports bare-metal programs and no-MMU Linux. Small programs run from on-chip Block RAM (16 KB); larger programs and Linux are loaded into SDRAM through the UART bootloader. Linux runs the kernel in Machine mode and userspace in User mode, with VGA DOOM, benchmarks and terminal tools.
 
