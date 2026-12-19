@@ -68,7 +68,7 @@ The Quartus project, SDRAM IP and Linux sources (`software/linux`) are in this r
 ---
 
 <div align="center">
-  <img src="doc/images/z-core-games.webp" width="100%" alt="Z-Core running DOOM, Pokémon, Wolfenstein 3D and Prince of Persia on an LCD">
+  <video src="https://github.com/user-attachments/assets/daaef68f-da02-4224-9d88-cff2f43e9d9d" width="100%" autoplay loop muted playsinline></video>
   <br>
   <sup>Z-Core running video games.</sup>
 </div>
