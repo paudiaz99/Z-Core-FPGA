@@ -284,7 +284,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""\
 Examples:
-  %(prog)s /dev/ttyUSB0 software/tests/hello.bin --reset
+  %(prog)s /dev/ttyUSB0 program.bin --reset
   %(prog)s /dev/ttyUSB0 test.bin --reset --base 0x10000000
   %(prog)s /dev/ttyUSB0 --segments software/linux/build/images/Image@0x10000000 \\
       software/linux/build/images/entry.bin@0x13fe0000 \\

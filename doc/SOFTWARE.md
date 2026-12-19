@@ -8,18 +8,11 @@ use RV32IM/ILP32, UART output and the shared runtime in `software/libs/`.
 
 ```sh
 make bootloader
-make examples
-make -C software/tests APP=1 pong.bin
 make benchmarks
 ```
 
-The bootloader build regenerates its four BRAM MIF lanes. Example binaries
-load at `0x1000`, above the 4 KiB ROM code, when built with `APP=1`:
-
-```sh
-make -C software/tests APP=1 hello.bin
-python3 scripts/upload.py /dev/ttyUSB0 software/tests/hello.bin --reset --base 0x1000 --entry 0x1000
-```
+The bootloader build regenerates its four BRAM MIF lanes. Small programs can
+run from BRAM at `0x1000`, above the 4 KiB ROM code.
 
 The binary base/entry must match its linker script. SDRAM benchmark binaries
 load at `0x10000000`; resetting/uploading one replaces the running Linux image.

@@ -54,7 +54,7 @@
 
 This repository contains the FPGA implementation of the Z-Core RISC-V processor, targeting the Intel DE10-Lite development board (MAX 10 FPGA). The current core implements RV32IMAC, Zicsr and Zifencei, with 32 KiB two-way instruction and data caches, 16-byte burst-filled lines, next-line instruction prefetch, a coalescing write buffer, a line-merged MSHR (4 lines × 4 loads) with register scoreboarding, a hybrid branch predictor with a 16-entry return address stack and a 64 MB SDRAM interface. The data cache uses write-back/write-allocate.
 
-The system supports bare-metal programs and no-MMU Linux. Small programs run from on-chip Block RAM (16 KB); larger programs and Linux are loaded into SDRAM through the UART bootloader. Linux runs the kernel in Machine mode and userspace in User mode, with VGA DOOM, benchmarks and terminal tools.
+The system supports bare-metal programs and no-MMU Linux. Small programs run from on-chip Block RAM (16 KB); larger programs and Linux are loaded into SDRAM through the UART bootloader. Linux runs the kernel in Machine mode and userspace in User mode, with games on the LCD or VGA, benchmarks and terminal tools.
 
 For a Whadda WPSH412 LCD, see [LCD wiring and bare-metal demo](doc/LCD.md).
 `make lcd-test` builds its GPIO-driven 320x240 test. The
@@ -90,7 +90,7 @@ The Quartus project, SDRAM IP and Linux sources (`software/linux`) are in this r
 | Branch Predictor | Hybrid predictor with 16-entry return address stack |
 | BRAM | 16 KB on-chip (bootloader + small apps) |
 | SDRAM | 64 MB IS42S16320D @ 100 MHz (via AXI-CDC bridge) |
-| Peripherals | UART, GPIO (16-bit), VGA (320×200 RGB332), 64-bit Timer |
+| Peripherals | UART, GPIO (16-bit), LCD (320×240 RGB565, hardware writer + DMA from SDRAM), VGA (320×200 RGB332), 64-bit Timer |
 | Performance Counters | Twelve fixed 64-bit counters, including D-cache misses and User-mode filtering |
 | Development Board | Terasic DE10-Lite |
 
@@ -98,7 +98,7 @@ The Quartus project, SDRAM IP and Linux sources (`software/linux`) are in this r
 
 ## Performance
 
-All measurements on DE10-Lite (MAX 10) at 50 MHz running bare-metal. For a detailed performance analysis on Z-Core, visit: https://paudiazcuesta.com/posts/z-core-performance/.
+All measurements are on the DE10-Lite (MAX 10) at 50 MHz. CoreMark, DOOM and memory bandwidth below ran bare-metal, and the Linux results have their own section. For a detailed performance analysis on Z-Core, visit: https://paudiazcuesta.com/posts/z-core-performance/.
 
 ### CoreMark
 
@@ -106,7 +106,7 @@ All measurements on DE10-Lite (MAX 10) at 50 MHz running bare-metal. For a detai
 |--------|-------|
 | CoreMark/MHz | **3.24** |
 
-### DOOM (300×200, `doom1.wad` shareware)
+### DOOM (320×200, `doom1.wad` shareware)
 
 | Configuration | FPS |
 |---------------|-----|
@@ -172,7 +172,7 @@ them invariants). Gains vs the previous bitstream: `seqread4` −24% cycles
 one-cycle installer hold.
 
 Details:
-[cache hierarchy results](https://github.com/paudiaz99/Z-Core/blob/main/doc/plans/2026-11-14-cache-hierarchy-results.md)
+[caches, prefetch, write buffer and MSHR](https://github.com/paudiaz99/Z-Core/blob/main/doc/CACHE.md)
 in the core repository.
 
 ---
@@ -215,14 +215,14 @@ To reload Linux when the matching bitstream is already installed:
 
 Reloads save exact image copies and logs under `logs/reboot/` and print a `tail -f` command. The twelve-counter kernel and bitstream must be loaded together.
 
-### Small programs (BRAM, ≤ 12 KB)
+### Bare-metal programs (SDRAM)
 
 ```sh
-make -C software/tests APP=1 hello.bin
-python3 scripts/upload.py /dev/ttyUSB0 software/tests/hello.bin --reset
+make benchmarks
+python3 scripts/upload.py /dev/ttyUSB0 software/benchmarks/dhrystone/dhrystone_zcore.bin --reset --base 0x10000000 --entry 0x10000000
 ```
 
-### DOOM on Linux (VGA, `doom1.wad` shareware)
+### DOOM on Linux (LCD or VGA, `doom1.wad` shareware)
 
 The bundled Linux image includes DOOM. Run from the Linux shell:
 
@@ -230,7 +230,7 @@ The bundled Linux image includes DOOM. Run from the Linux shell:
 doom > /tmp/doom.log 2>&1
 ```
 
-VGA displays the picture; UART supplies controls. Esc opens the menu, WASD moves/turns, Space fires, E uses, Enter selects, 1–7 selects weapons, Tab opens the map and Ctrl-C quits. `doom -warp 1 1` enters gameplay directly. Sound and network play are disabled. The earlier [bare-metal DOOM port](https://github.com/paudiaz99/Z-CORE-DOOM) remains a separate project.
+The picture goes to the LCD by default and falls back to VGA (`ZCORE_DISPLAY=vga` forces VGA). UART supplies controls. Esc opens the menu, WASD moves/turns, Space fires, E uses, Enter selects, 1–7 selects weapons, Tab opens the map and Ctrl-C quits. `doom -warp 1 1` enters gameplay directly. Sound and network play are disabled. The earlier [bare-metal DOOM port](https://github.com/paudiaz99/Z-CORE-DOOM) remains a separate project.
 
 ### Linux tools and benchmarks
 
@@ -254,8 +254,7 @@ Files in the initramfs are lost on reset or power-off. Storing the FPGA configur
 | Rebuild Linux | `make linux` |
 | Program FPGA + upload Linux | `make boot` |
 | Linux console | `make console` |
-| Build BRAM example | `make -C software/tests APP=1 hello.bin` |
-| Upload bare-metal program | `python3 scripts/upload.py /dev/ttyUSB0 software/tests/hello.bin --reset` |
+| Upload bare-metal program | `python3 scripts/upload.py /dev/ttyUSB0 <program>.bin --reset --base 0x10000000 --entry 0x10000000` |
 | Build bare-metal benchmarks | `make benchmarks` |
 | Check images and project | `make test` |
 | RTL regressions / Linux simulation | `make test-rtl` / `make sim-linux` |
@@ -266,36 +265,14 @@ See [doc/LINUX.md](doc/LINUX.md) for Linux builds, programs and controls, and [d
 
 ## Software Examples
 
-The `software/tests/` directory contains examples compiled with the RISC-V GNU Toolchain. Shared drivers live in `software/libs/`; larger benchmark programs are in `software/benchmarks/`.
+Bare-metal programs are compiled with the RISC-V GNU Toolchain. Shared drivers live in `software/libs/`.
 
-| Program | Description |
-|---------|-------------|
-| `hello` | "Hello, World!" via UART |
-| `led_test` | Blink the 10 LEDs on DE10-Lite |
-| `gpio_test` | GPIO read/write test |
-| `vga_test` | VGA color bars and bouncing square |
-| `space` | "Star Assault" VGA space shooter |
-| `pong` | Classic Pong via UART |
-| `multiplication` | RV32IM multiply/divide instruction test |
-| `sdram_test` | SDRAM read/write/byte-strobe test |
-| `linux/` | Linux board port, applications, benchmarks and VGA DOOM |
-
-### Pong Game
-
-<div align="center">
-  <img src="https://github.com/user-attachments/assets/b50e7727-6a6f-46b3-bfb0-b8266959b0bc" alt="centered image">
-  <br>
-  <sup>Pong Game via UART.</sup>
-</div>
-
-**Input GPIO Connection**
-
-| GPIO | Function |
-|------|----------|
-| 8 | Paddle 1 Up |
-| 9 | Paddle 1 Down |
-
-> Connect two push buttons with pull-down resistors to GPIO[8] and GPIO[9].
+| Directory | Description |
+|-----------|-------------|
+| `software/benchmarks/` | CoreMark, Dhrystone, Whetstone, STREAM, pointer chase and WB3D |
+| `software/lcd_test/` | WPSH412 LCD demo (`make lcd-test`, `make lcd-test-fast`) |
+| `software/sdram_test/` | SDRAM read/write/byte-strobe test |
+| `software/linux/` | Linux board port, applications, benchmarks and games |
 
 ---
 
@@ -306,7 +283,7 @@ The `software/tests/` directory contains examples compiled with the RISC-V GNU T
 | `0x0000_0000` – `0x0000_0FFF` | Bootloader (BRAM) | 4 KB |
 | `0x0000_1000` – `0x0000_3FFF` | Application space (BRAM) | 12 KB |
 | `0x0400_0000` – `0x0400_0FFF` | UART | 4 KB |
-| `0x0400_1000` – `0x0400_1FFF` | GPIO | 4 KB |
+| `0x0400_1000` – `0x0400_1FFF` | GPIO, LCD writer and LCD DMA | 4 KB |
 | `0x0400_2000` – `0x0400_2FFF` | Timer | 4 KB |
 | `0x0400_3000` – `0x0400_3FFF` | VGA | 4 KB |
 | `0x1000_0000` – `0x13FF_FFFF` | SDRAM (64 MB) | 64 MB |
@@ -370,7 +347,6 @@ The `software/tests/` directory contains examples compiled with the RISC-V GNU T
 │   ├── bootloader/
 │   ├── libs/
 │   ├── lcd_test/
-│   ├── tests/
 │   ├── benchmarks/
 │   ├── sdram_test/
 │   └── linux/
@@ -416,10 +392,15 @@ The Linux Image loads at `0x10000000`, its entry shim at `0x13fe0000`, and its D
 
 | Document | Description |
 |----------|-------------|
-| [SOFTWARE.md](doc/SOFTWARE.md) | Bare-metal builds, examples and upload guide |
+| [SOFTWARE.md](doc/SOFTWARE.md) | Bare-metal builds and upload guide |
 | [HARDWARE.md](doc/HARDWARE.md) | Quartus project, wiring, peripherals and memory map |
 | [CPU.md](doc/CPU.md) | Pipeline, privilege, caches and performance counters |
 | [LINUX.md](doc/LINUX.md) | Linux build, boot, applications and limitations |
+| [LCD.md](doc/LCD.md) | LCD wiring and bare-metal demo |
+| [LCD_ACCEL.md](doc/LCD_ACCEL.md) | Hardware LCD writer |
+| [LCD_DMA.md](doc/LCD_DMA.md) | LCD DMA from SDRAM |
+| [CORE_INTEGRATION.md](doc/CORE_INTEGRATION.md) | What this tree keeps from the core |
+| [VALIDATION.md](doc/VALIDATION.md) | Earlier release checks (October 2026) |
 
 **Timing:** `Z-Core.sdc` constrains the 100 MHz SDRAM PLL domain, the SDRAM pins and the asynchronous 50/100 MHz crossings. The overlapped-misses bitstream meets setup, hold, recovery and removal on every clock at every corner (50 MHz core setup at slow 85 °C: +0.330 ns; hold +0.247 ns) and uses 35,358 logic elements (71%). It is validated on the board (Linux boot, Pokémon checksums, CoreMark, STREAM, Wolfenstein 3D, Prince of Persia and DOOM).
 

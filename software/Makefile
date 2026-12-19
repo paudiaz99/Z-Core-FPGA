@@ -1,12 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help bootloader examples benchmarks coremark
+.PHONY: help bootloader benchmarks coremark
 help:
-	@echo 'bootloader / examples / benchmarks / coremark'
+	@echo 'bootloader / benchmarks / coremark'
 	@echo 'Linux sources and build instructions: linux/ and ../doc/LINUX.md'
 bootloader:
 	$(MAKE) -C bootloader
-examples:
-	$(MAKE) -C tests APP=1 hello.bin led_test.bin gpio_test.bin multiplication.bin
 benchmarks:
 	$(MAKE) -C benchmarks/dhrystone -f Makefile.zcore
 	$(MAKE) -C benchmarks/whetstone -f Makefile.zcore
